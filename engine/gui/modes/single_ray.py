@@ -8,10 +8,10 @@ import numpy as np
 
 from engine.gui import style
 from engine.gui.modes._paths import (
-    PathArtist, PathMode, mirror_chance, record_paths, took_mirror,
+    PathArtist, PathMode, mirror_chance, record_paths, sees_light, took_mirror,
 )
 
-TRIES = 2000  # how many paths to look through for one that finds light
+TRIES = 1000  # how many paths to look through for one that finds light
 
 
 class Mode(PathMode):
@@ -75,9 +75,21 @@ class Mode(PathMode):
         return f"{start} {what}", _carried(stage.step.throughput)
 
     def _say_shadow(self, stage):
-        clear = stage.hit is None or stage.hit.material is None
-        return ("Can this point see the light? " + ("Yes." if clear else "No, something is in the way."),
+        rays = self.groups[self.index]
+        if len(rays) > 1:
+            return (f"{len(rays)} shadow rays aim at the light. "
+                    f"{sum(sees_light(s) for s in rays)} of them reach it.",
+                    "The path itself does not go this way.")
+        facing = np.dot(stage.step.ray.direction, self._normal(stage)) > 0
+        answer = ("Yes." if sees_light(stage) else "No, it faces away." if not facing else
+                  "No, the light faces away." if stage.hit is None or stage.hit.material is None else
+                  "No, something is in the way.")
+        return (f"Can this point see the light? {answer}",
                 "This is a shadow ray. The path itself does not go this way.")
+
+    def _normal(self, stage):
+        """The normal of the surface that a shadow ray starts from."""
+        return next(s.hit.normal for s in self.paths[0] if s.kind == "trace" and s.bounce == stage.bounce)
 
     def _say_lobe(self, stage):
         mirror = mirror_chance(stage.step)
@@ -99,6 +111,9 @@ class Mode(PathMode):
         if found:
             return ("What the path gathered travels back along it to the camera.",
                     f"This sample is {_numbers(path.radiance)}. The pixel is the average of many.")
+        if path.radiance.min() < 0:
+            return ("This sample is negative, to make up for others that are too bright.",
+                    f"It is {_numbers(path.radiance)}. The pixel is the average of many.")
         why = {"escaped": "The path left the scene", "light": "The path ended at a light",
                "stopped": "The algorithm stopped the path here"}[path.ending]
         return (f"{why}, so this sample is black.",

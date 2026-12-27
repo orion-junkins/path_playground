@@ -12,6 +12,7 @@ sys.path.insert(0, str(ROOT))
 
 import numpy as np
 
+from core.brdf import reflect
 from engine.gui.modes._paths import line_up, stages_of
 from engine.record import record_path
 from engine.render import algorithm_files
@@ -31,8 +32,9 @@ class Timeline(unittest.TestCase):
             for seed in range(20):
                 path = stages(algorithm, 35, seed)
                 groups = line_up([path])
-                self.assertEqual([g[0] for g in groups], path, algorithm.name)
-                self.assertEqual([s.slot for s in path], list(range(len(path))))
+                self.assertEqual([s for g in groups for s in g], path, algorithm.name)
+                for group in groups:  # only shadow rays go out together
+                    self.assertTrue(len(group) == 1 or group[0].kind == "shadow")
 
     def test_all_paths_keep_their_own_order(self):
         for algorithm in ALGORITHMS:
@@ -40,10 +42,22 @@ class Timeline(unittest.TestCase):
             groups = line_up(paths)
             for path in paths:
                 slots = [s.slot for s in path]
-                self.assertEqual(slots, sorted(set(slots)), algorithm.name)
+                self.assertEqual(slots, sorted(slots), algorithm.name)
                 self.assertEqual(path[-1].slot, len(groups) - 1)
             for group in groups:
                 self.assertEqual(len({s.kind for s in group}), 1)
+
+    def test_light_is_only_sent_back_if_the_algorithm_counted_it(self):
+        def ends_at_light(name):
+            algorithm = ROOT / "core" / "algorithms" / f"{name}.py"
+            paths = [record_path(algorithm, SCENE, 35, seed) for seed in range(300)]
+            return [p for p in paths if p.ending == "light"]
+
+        self.assertTrue(all(p.counted for p in ends_at_light("path_tracer")))
+        for path in ends_at_light("path_tracer_2_nee"):  # skips light found by a diffuse bounce
+            last = [s for s in path.steps if hasattr(s, "weight")][-1]
+            mirror = np.allclose(last.direction, reflect(last.incoming, last.normal))
+            self.assertEqual(path.counted, mirror)
 
     def test_rays_join_up(self):
         for algorithm in ALGORITHMS:

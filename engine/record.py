@@ -19,7 +19,7 @@ none, the weights of the directions picked so far are multiplied together.
 
 import inspect
 import sys
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 
 import numpy as np
 
@@ -52,14 +52,25 @@ class Path:
     steps: list = field(default_factory=list)
     radiance: np.ndarray = None  # what the algorithm returned
     ending: str = ""  # "light", "escaped", or "stopped" by the algorithm
+    counted: bool = False  # True if it ended at a light, and the algorithm added that light
 
 
 def record_path(algorithm_path, scene, pixel, seed=0, subpixel=True):
     """Follow one path through a pixel. Raises whatever the algorithm raises."""
+    path = _follow(algorithm_path, scene, pixel, seed, subpixel)
+    if path.ending == "light":
+        # Some algorithms skip light that they already aimed for. To find out,
+        # follow the same path again with that light switched off.
+        dark = _follow(algorithm_path, scene, pixel, seed, subpixel, dark_step=len(path.steps) - 1)
+        path.counted = not np.array_equal(path.radiance, dark.radiance)
+    return path
+
+
+def _follow(algorithm_path, scene, pixel, seed, subpixel, dark_step=None):
     rng = np.random.default_rng(seed)
     path = Path(pixel)
     radiance = load_algorithm(algorithm_path)  # a fresh copy, safe to change
-    notes = _Notes(path, scene)
+    notes = _Notes(path, scene, dark_step)
     for name, value in list(radiance.__globals__.items()):
         if inspect.isfunction(value) and value.__module__ == "core.brdf":
             radiance.__globals__[name] = notes.watch(value)
@@ -80,8 +91,9 @@ def record_path(algorithm_path, scene, pixel, seed=0, subpixel=True):
 class _Notes:
     """Stands in for the scene. Anything but `intersect` goes to the real one."""
 
-    def __init__(self, path, scene):
+    def __init__(self, path, scene, dark_step=None):
         self._path, self._scene = path, scene
+        self._dark_step = dark_step  # the step whose hit gives off no light
         self._arrival = None  # the last camera or bounce ray that hit something
         self._weights = np.ones(3)
 
@@ -91,6 +103,8 @@ class _Notes:
     def intersect(self, ray, *args, **kwargs):
         throughput = sys._getframe(1).f_locals.get("throughput", self._weights)
         hit = self._scene.intersect(ray, *args, **kwargs)
+        if len(self._path.steps) == self._dark_step and hit is not None:
+            hit = replace(hit, emission=np.zeros(3))
         kind = self._kind(ray)
         self._path.steps.append(
             Traced(kind, ray, hit, np.array(np.broadcast_to(throughput, 3), dtype=float))

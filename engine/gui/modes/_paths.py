@@ -20,7 +20,8 @@ from dataclasses import dataclass
 import dearpygui.dearpygui as dpg
 import numpy as np
 
-from core.brdf import reflect
+from core.brdf import diffuse_pdf, reflect
+from core.scene import Material
 from engine.color import light_to_screen
 from engine.gui import style
 from engine.gui.modes import BaseMode
@@ -75,8 +76,9 @@ def stages_of(path, scene):
 def line_up(paths):
     """Give matching stages of several paths the same slot. Returns the groups.
 
-    Stages match if they are the same kind, at the same bounce. All paths end
-    together, in the last slot.
+    Stages match if they are the same kind, at the same bounce. Shadow rays from
+    one point go out together, however many there are. All paths end together, in
+    the last slot.
     """
     places, groups = {}, {}
     for stages in paths:
@@ -84,12 +86,14 @@ def line_up(paths):
         for stage in stages:
             if stage.bounce != bounce:
                 bounce, place = stage.bounce, 0
-            count = seen[bounce, stage.kind] = seen.get((bounce, stage.kind), 0) + 1
+            count = seen.get((bounce, stage.kind), 0)
+            if stage.kind != "shadow" or not count:
+                count = seen[bounce, stage.kind] = count + 1
+                place += 1
             ended = stage.kind == "end"
             key = (np.inf, "end", 1) if ended else (bounce, stage.kind, count)
             places[key] = max(places.get(key, 0), place)
             groups.setdefault(key, []).append(stage)
-            place += 1
     ordered = [groups[k] for k in sorted(groups, key=lambda k: (k[0], places[k], k[1], k[2]))]
     for slot, group in enumerate(ordered):
         for stage in group:
@@ -99,9 +103,21 @@ def line_up(paths):
 
 def mirror_chance(step):
     """The chance that the direction came from a mirror rather than a diffuse surface."""
-    if step.function == "sample_brdf" and step.material is not None:
+    if step.function in ("sample_brdf", "sample_uniform") and step.material is not None:
         return step.material.specularity
     return 0.0
+
+
+def diffuse_chance(step, direction):
+    """How likely a diffuse bounce in this direction was, per radian."""
+    if step.function == "sample_uniform":
+        return (1 - mirror_chance(step)) / np.pi
+    return diffuse_pdf(Material(specularity=mirror_chance(step)), direction, step.normal)
+
+
+def sees_light(stage):
+    """True if a shadow ray got to a light."""
+    return stage.hit is not None and stage.hit.material is None and stage.hit.emission.max() > 0
 
 
 def took_mirror(step):
@@ -304,20 +320,23 @@ class PathArtist:
     def _lobe(self, step, t, fade):
         """The distribution of directions. Longer in a direction means likelier.
 
-        The diffuse part is cos(angle) / 2, which draws as an exact circle that
-        touches the surface. The mirror part is a single direction, so it is a
-        line, as long as the chance of picking it.
+        The diffuse part is drawn relative to the peak of the cosine distribution,
+        which is 1 / 2. The mirror part is a single direction, so it is a line, as
+        long as the chance of picking it.
         """
         mirror = mirror_chance(step)
         self._line(step.point, step.point + 1.15 * self.size * t * step.normal, (1, 1, 1), 1, 0.25 * fade)
         accent = tuple(c / 255 for c in style.ACCENT)
         if mirror < 1:
-            radius = (1 - mirror) * self.size * t / 2
-            dpg.draw_circle(
-                self.screen(step.point + radius * step.normal), radius * self._scale(),
-                fill=style.rgb(accent, 0.25 * fade * self.alpha),
+            across = np.array([-step.normal[1], step.normal[0]])
+            ways = [np.cos(a) * step.normal + np.sin(a) * across
+                    for a in np.linspace(-np.pi / 2, np.pi / 2, 37)]
+            outline = [step.point + self.size * t * diffuse_chance(step, way) / 0.5 * way for way in ways]
+            points = [self.screen(p) for p in [step.point, *outline, step.point]]
+            dpg.draw_polygon(
+                points, fill=style.rgb(accent, 0.25 * fade * self.alpha),
                 color=style.rgb(accent, 0.9 * fade * self.alpha),
-                thickness=max(1, self.thickness * 0.5), segments=48, parent=self.canvas,
+                thickness=max(1, self.thickness * 0.5), parent=self.canvas,
             )
         if mirror > 0:
             way = reflect(step.incoming, step.normal)
@@ -340,23 +359,31 @@ class PathArtist:
         )
 
     def _light_returns(self, stages, t):
-        """Light runs back along the path, from its far end to the camera."""
-        light = stages[-1].step.radiance
-        if light.max() <= 0:
+        """Light runs back along the path to the camera, from everywhere it was found."""
+        path = stages[-1].step
+        if path.radiance.max() <= 0:
             return
         rays = [s for s in stages if s.kind == "trace"]
+        routes = []
+        for stage in stages:
+            if stage.kind == "shadow" and sees_light(stage):
+                if rays[stage.bounce].hit.material.specularity < 1:  # a perfect mirror reflects none
+                    routes.append(rays[:stage.bounce + 1] + [stage])
+        if path.counted or not routes:
+            routes.append(rays)
+        for route in routes:
+            self._pulse(route, _tint(path.radiance), t)
+
+    def _pulse(self, rays, color, t):
         lengths = [np.linalg.norm(s.end - s.start) for s in rays]
         left = _ease(t) * sum(lengths)
         for stage, length in zip(reversed(rays), reversed(lengths)):
             if left <= 0:
                 break
             to = stage.end + min(left / length, 1) * (stage.start - stage.end)
-            self._line(stage.end, to, _tint(light), self.thickness * 4, 0.3)
-            self._line(stage.end, to, _tint(light), self.thickness * 1.8)
+            self._line(stage.end, to, color, self.thickness * 4, 0.3)
+            self._line(stage.end, to, color, self.thickness * 1.8)
             left -= length
-
-    def _scale(self):
-        return self.screen((1, 0))[0] - self.screen((0, 0))[0]
 
     def _line(self, a, b, color, thickness, fade=1.0):
         dpg.draw_line(self.screen(a), self.screen(b), color=style.rgb(color, fade * self.alpha),

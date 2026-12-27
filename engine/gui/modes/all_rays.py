@@ -4,7 +4,7 @@ These are the stages of the single ray mode. The path of the selected pixel is
 drawn stronger, to connect the two.
 """
 
-from engine.gui.modes._paths import PathArtist, PathMode, record_paths
+from engine.gui.modes._paths import PathArtist, PathMode, record_paths, sees_light
 
 
 class Mode(PathMode):
@@ -51,6 +51,7 @@ class Mode(PathMode):
                     "Space plays. Click on the image to choose the path that stands out.")
         group = self.groups[self.index]
         stage, count = group[0], len(group)
+        going = len({id(path) for path in self.paths if any(s.slot == self.index for s in path)})
         if stage.kind == "trace" and stage.bounce == 0:
             hits = sum(s.hit is not None for s in group)
             return f"A ray leaves every pixel. {hits} of {pixels} hit something.", ""
@@ -58,11 +59,11 @@ class Mode(PathMode):
             lit = sum(s.step.radiance.max() > 0 for s in group)
             return (f"{lit} of {pixels} paths brought back light. The other {pixels - lit} are black.",
                     "This is one sample per pixel. The next one will differ, which is why the image starts noisy.")
-        still = f"{count} of {pixels} paths are still going." if count > 1 else "One path is still going."
+        still = f"{going} of {pixels} paths are still going." if going > 1 else "One path is still going."
         words = {
             "lobe": "Each surface has its own distribution of directions.",
             "sample": "Each path picks one direction at random.",
-            "shadow": "Each point checks whether it can see the light.",
+            "shadow": f"Each point checks whether it can see the light. {sum(map(sees_light, group))} of {count} rays reach it.",
             "trace": f"The paths travel on. Bounce {stage.bounce}.",
         }
         return words[stage.kind], still
