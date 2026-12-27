@@ -40,7 +40,7 @@ You can also choose what to open:
 
 - **The square on the left** is the whole scene: the camera on the left with its field of view, the area light at the top, and the triangles. A brighter outline means a shinier triangle.
 - **Scene** and **Algorithm** choose what to render and how. Each entry is a file: scenes are in `scenes/`, and algorithms are in `core/algorithms/`.
-- **Mode** changes what the scene view shows. For now there is only the plain view.
+- **Mode** changes what the scene view shows. *Render* is the plain view. *Single ray* and *All rays* are described under [Follow the rays](#follow-the-rays), and the others under [Visualizations](#visualizations).
 - **Sample all over each pixel** averages everything a pixel covers, which softens edges. Turn it off to send every ray through the exact center of its pixel.
 - **Rendered image** is the row of pixels the camera sees, drawn as a strip. Its left end is the top of the camera's view. It starts noisy and sharpens as samples add up. Click on it to select a pixel.
 - **The two boxes below** each show a panel that you choose from their menus. *Materials* lists the color and specularity of each triangle. The others are described under [Visualizations](#visualizations).
@@ -98,6 +98,27 @@ Some things to know before showing it to a class:
 - Empty space is black, and there are no walls. Surfaces that face away from the light are dark unless light bounces onto them. `05_mirrors.toml` is nearly black, because most of its mirrors reflect empty space.
 - A 2D world changes some constants from the textbook. A diffuse BRDF is `albedo / 2` rather than `albedo / pi`, and light from a small source falls off with distance rather than distance squared. `core/brdf.py` explains the first.
 - Materials have only a color and a specularity for now. Specularity blends between a diffuse surface and a perfect mirror. There are no glossy reflections yet.
+
+## Follow the rays
+
+Two modes play what the chosen algorithm really does, one step at a time.
+
+**Single ray** follows one path from the selected pixel. A ray travels to a surface, the distribution of directions appears there, one direction is picked at random, and the path goes on. Dashed yellow lines are shadow rays, which only check whether a light can be seen. At the end, any light runs back along the path to the camera. The color of a ray is the color of the light it can still carry.
+
+**All rays** does the same for every pixel at once. The path of the selected pixel stands out, and its first path is the same one that *Single ray* starts with.
+
+| Key | What it does |
+| --- | --- |
+| Right | The next step. After the last one, a new random path starts |
+| Left | Back one step, also into earlier paths |
+| Up, down | Select another pixel |
+| Space | Plays and pauses the rays. In these modes, use the **Play** button to move the scene |
+
+Things to try:
+
+- `path_tracer` in *Single ray*: most paths come back black. **Find light** skips to the next one that does not. Then choose `path_tracer_2_nee` and see how often it finds light.
+- `path_tracer_4_stratified`: four shadow rays, spread evenly over the light.
+- `07_turning_mirror.toml` with pixel 42: step to the end of a path, then press **Play**. The path follows the mirror, and light comes back only at the right angle.
 
 ## Visualizations
 
