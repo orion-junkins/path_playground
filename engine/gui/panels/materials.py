@@ -14,8 +14,19 @@ class Panel(BasePanel):
     order = 0
 
     def build(self, parent, width, height):
+        self.canvas = dpg.add_drawlist(width, height, parent=parent)
+        self.size = width, height
+        self._draw()
+
+    def update(self):
+        if self.drawn is not self.app.scene:  # materials can change in a moving scene
+            dpg.delete_item(self.canvas, children_only=True)
+            self._draw()
+
+    def _draw(self):
+        self.drawn = self.app.scene
+        canvas, (width, height) = self.canvas, self.size
         objects = self.app.scene.objects
-        canvas = dpg.add_drawlist(width, height, parent=parent)
         rows = max(1, int((height - 18) // ROW))
         shown = objects[: 2 * rows]
         column = width / 2
