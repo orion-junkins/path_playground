@@ -40,9 +40,10 @@ You can also choose what to open:
 
 - **The square on the left** is the whole scene: the camera on the left with its field of view, the area light at the top, and the triangles. A brighter outline means a shinier triangle.
 - **Scene** and **Algorithm** choose what to render and how. Each entry is a file: scenes are in `scenes/`, and algorithms are in `core/algorithms/`.
-- **Rendered image** is the row of pixels the camera sees, drawn as a strip. Its left end is the top of the camera's view. It starts noisy and sharpens as samples add up.
-- **Materials** lists the color and specularity of each triangle.
-- **Visualization 1 and 2** are empty spaces for later tools.
+- **Mode** changes what the scene view shows. For now there is only the plain view.
+- **Sample all over each pixel** averages everything a pixel covers, which softens edges. Turn it off to send every ray through the exact center of its pixel.
+- **Rendered image** is the row of pixels the camera sees, drawn as a strip. Its left end is the top of the camera's view. It starts noisy and sharpens as samples add up. Click on it to select a pixel.
+- **The two boxes below** each show a panel that you choose from their menus. *Materials* lists the color and specularity of each triangle.
 - **Reload** reads the scene and algorithm files again, so you can edit either one and see the result without restarting. If an algorithm has a mistake, the error and its line number appear above the image.
 
 ## How the code is organized
@@ -60,7 +61,7 @@ There are two main folders, and the split is deliberate.
 | `core/rays.py` | What a ray is, and what is known when it hits something |
 | `core/image.py` | How random samples become an image |
 
-**`engine/` is the nitty gritty** of how this particular 2D engine works: ray intersection, color conversion, reading scene files, running the render in the background, and the window. Nobody needs it to understand the renderers.
+**`engine/` is the nitty gritty** of how this particular 2D engine works: ray intersection, color conversion, reading scene files, running the render in the background, and the window. Nobody needs it to understand the renderers. To add a visualization, put a new file in `engine/gui/panels/` (a box under the image) or `engine/gui/modes/` (something drawn over the scene). The `__init__.py` in each folder says how.
 
 The other folders are `scenes/` (scene files), `tests/` and `tools/` (a random scene generator).
 
@@ -155,10 +156,10 @@ To make a new random scene:
 .venv/bin/python -m unittest discover tests
 ```
 
-These compare both renderers with exact answers for simple scenes, and check that Russian roulette does not change the average.
+These compare the renderers with exact answers for simple scenes, and check that Russian roulette does not change the average.
 
 ## Status
 
 This is an early version. It has been run on one Apple Silicon Mac with Python 3.13. It has **not been tested on Windows**, or on an Intel Mac. The GUI library, [Dear PyGui](https://pypi.org/project/dearpygui/), offers ready-made installs for Windows and for Apple Silicon Macs on macOS 13 or newer, but none for Intel Macs, so an Intel Mac will probably not work.
 
-Planned for later: stepping through a single path, animating rays and BRDF sampling, and richer materials.
+[ROADMAP.md](ROADMAP.md) lists what is planned, in order.

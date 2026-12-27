@@ -7,6 +7,7 @@ the window stays responsive while the image sharpens.
 
 import importlib.util
 import threading
+import time
 import traceback
 from pathlib import Path
 
@@ -41,31 +42,52 @@ def load_algorithm(path):
 
 
 class Render:
-    """A render in progress. Read `image`, `samples` and `error` at any time."""
+    """An image being built up, one sample per pixel at a time.
 
-    def __init__(self, algorithm_path, radiance, scene):
+    Read `image`, `samples` and `error` at any time. Nothing happens until a
+    Renderer is told to work on it, and it can be put aside and resumed.
+    """
+
+    def __init__(self, algorithm_path, radiance, scene, subpixel=True):
+        self.scene = scene
         self.image = np.zeros((scene.camera.pixels, 3))
         self.samples = 0
         self.error = ""
         self._path = Path(algorithm_path)
-        self._stopped = threading.Event()
-        self._thread = threading.Thread(target=self._run, args=(radiance, scene), daemon=True)
-        self._thread.start()
+        self._radiance = radiance
+        self._subpixel = subpixel
+        self._rng = np.random.default_rng(0)
+        self._total = np.zeros_like(self.image)
 
-    def stop(self):
-        self._stopped.set()
+    @property
+    def finished(self):
+        return bool(self.error) or self.samples >= MAX_SAMPLES
 
-    def _run(self, radiance, scene):
-        rng = np.random.default_rng(0)
-        total = np.zeros_like(self.image)
+    def add_sample(self):
         try:
-            for samples in range(1, MAX_SAMPLES + 1):
-                total += sample_image(radiance, scene, rng)
-                self.image, self.samples = total / samples, samples
-                if self._stopped.is_set():
-                    return
+            sample = sample_image(self._radiance, self.scene, self._rng, self._subpixel)
         except Exception as error:  # a mistake in an algorithm should not end the app
             self.error = _describe(error, self._path)
+            return
+        self._total += sample
+        self.samples += 1
+        self.image = self._total / self.samples
+
+
+class Renderer:
+    """A background thread that keeps adding samples to the current Render."""
+
+    def __init__(self):
+        self.current = None  # set this to a Render, or None to rest
+        threading.Thread(target=self._run, daemon=True).start()
+
+    def _run(self):
+        while True:
+            render = self.current
+            if render is None or render.finished:
+                time.sleep(0.01)
+            else:
+                render.add_sample()
 
 
 def _describe(error, path):

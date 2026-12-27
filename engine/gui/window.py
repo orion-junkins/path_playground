@@ -1,22 +1,41 @@
-"""The application window: layout, the two menus, and the running render."""
+"""The application window: layout, menus, and the state that everything shares.
 
+Panels (engine/gui/panels/) and modes (engine/gui/modes/) are given the App, and
+can read these fields:
+
+    scene           the Scene being shown, or None if its file has an error
+    algorithm_path  the algorithm file
+    render          the Render being shown: image, samples, error. Can be None
+    pixel           the selected pixel, changed by clicking on the image
+    subpixel        True if rays go through random spots in their pixel
+"""
+
+import queue
 import time
 from pathlib import Path
 
 import dearpygui.dearpygui as dpg
 
-from engine.gui import style
-from engine.gui.scene_view import draw_scene
-from engine.gui.side_panel import draw_panel, show_image
-from engine.render import MAX_SAMPLES, AlgorithmError, Render, algorithm_files, load_algorithm
+from engine.gui import image_strip, style
+from engine.gui.modes import mode_classes
+from engine.gui.panels import panel_classes
+from engine.gui.scene_view import draw_scene, to_screen
+from engine.render import (
+    MAX_SAMPLES, AlgorithmError, Render, Renderer, algorithm_files, load_algorithm,
+)
 from engine.scene_file import SceneError, load_scene
 
 MARGIN = 20
 MIN_PANEL = 340
 LABEL = 84  # width of the menu labels
 BUTTON = 80
-REFRESH = 0.1  # seconds between updates of the image
-HEADER = 142  # room for the two menus and description above the panel drawing
+REFRESH = 0.1  # seconds between updates of the image and panels
+HEADER = 202  # room for the menus and description, without a mode's toolbar
+GAP = 14
+CARD_HEADER = 44
+MIN_CARD = 90
+KEYS = {"left": dpg.mvKey_Left, "right": dpg.mvKey_Right, "up": dpg.mvKey_Up,
+        "down": dpg.mvKey_Down, "space": dpg.mvKey_Spacebar}
 
 
 class App:
@@ -25,11 +44,45 @@ class App:
         self.algorithm_path = Path(algorithm_path).resolve()
         self.scene = None
         self.render = None
-        self.algorithm_error = ""
-        self.stale = True  # set when the scene and algorithm must be read again
-        self.last_shown = None  # what the image last showed
-        self.next_refresh = 0.0
-        self.size = None
+        self.pixel = None
+        self.subpixel = True
+
+        self._algorithm_error = ""
+        self._renderer = Renderer()
+        self._todo = queue.SimpleQueue()  # what callbacks asked for
+        self._size = None
+        self._side = 0
+        self._strip = None
+        self._shown = None  # what the image last showed
+        self._next_refresh = 0.0
+
+        self._modes = {title: kind(self) for title, kind in mode_classes().items()}
+        self.mode = next(iter(self._modes.values()))
+        self._panel_kinds = panel_classes()
+        titles = list(self._panel_kinds)
+        self._panels = [self._panel_kinds[titles[0]](self), self._panel_kinds["Empty"](self)]
+
+    # ---- for panels and modes ------------------------------------------------
+
+    def later(self, action):
+        """Run a function on the main thread. Safe to call from any callback."""
+        self._todo.put(action)
+
+    def redraw(self):
+        """Draw the mode's part of the scene view again."""
+        dpg.delete_item("mode_layer", children_only=True)
+        if self.scene:
+            self.mode.draw("mode_layer", to_screen(self._side), self._side)
+
+    def select_pixel(self, pixel):
+        pixel = min(max(pixel, 0), self.scene.camera.pixels - 1)
+        if pixel != self.pixel:
+            self.pixel = pixel
+            self._strip.select(pixel)
+            self.mode.reset()
+            self.redraw()
+
+    # ---- running -------------------------------------------------------------
 
     def run(self):
         dpg.create_context()
@@ -40,66 +93,57 @@ class App:
         dpg.setup_dearpygui()
         dpg.show_viewport()
         dpg.maximize_viewport()
+        self._load()
         while dpg.is_dearpygui_running():
             self._update()
-            self._refresh_image()
             dpg.render_dearpygui_frame()
-        if self.render:
-            self.render.stop()
+        self._renderer.current = None
         dpg.destroy_context()
 
-    def _build(self):
-        fixed = dict(no_title_bar=True, no_move=True, no_resize=True, no_scrollbar=True,
-                     no_scroll_with_mouse=True, no_collapse=True, no_close=True,
-                     no_bring_to_front_on_focus=True)
-        with dpg.window(tag="scene_window", **fixed):
-            dpg.add_drawlist(100, 100, tag="scene_canvas")
-        with dpg.window(tag="panel_window", **fixed):
-            for tag, label, pick in (
-                ("scene_menu", "Scene", self._pick_scene),
-                ("algorithm_menu", "Algorithm", self._pick_algorithm),
-            ):
-                with dpg.group(horizontal=True, xoffset=LABEL):
-                    dpg.add_text(label)
-                    with dpg.group(horizontal=True, horizontal_spacing=8):
-                        dpg.add_combo([], tag=tag, callback=pick)
-                        if tag == "scene_menu":
-                            dpg.add_button(label="Reload", tag="reload", width=BUTTON, callback=self._reload)
-                dpg.add_spacer(height=2)
-            dpg.add_spacer(height=2)
-            dpg.add_text("", tag="description", color=style.MUTED)
-        with dpg.window(tag="panel_canvas_window", **fixed):
-            dpg.add_drawlist(100, 100, tag="panel_canvas")
-
-    # Callbacks run on another thread, so they only leave a note for _update.
-    def _pick_scene(self, sender, file_name):
-        self.scene_path = self.scene_path.parent / file_name
-        self.stale = True
-
-    def _pick_algorithm(self, sender, file_name):
-        self.algorithm_path = self.algorithm_path.parent / file_name
-        self.stale = True
-
-    def _reload(self):
-        self.stale = True
-
     def _update(self):
+        while not self._todo.empty():
+            self._todo.get()()
         size = dpg.get_viewport_client_width(), dpg.get_viewport_client_height()
-        if not self.stale and size == self.size:
+        if size != self._size:
+            self._size = size
+            self._layout()
+        if self.scene is None:
             return
-        if self.stale:
-            self.stale = False
-            self._load()
-        self.size = size
-        self._draw(*size)
+        self._pick_pixel()
+        self.mode.update()
+        if time.monotonic() >= self._next_refresh:
+            self._next_refresh = time.monotonic() + REFRESH
+            self._show_image()
+            for panel in self._panels:
+                panel.update()
+
+    def _pick_pixel(self):
+        if dpg.is_mouse_button_down(dpg.mvMouseButton_Left) and dpg.is_item_hovered("image_canvas"):
+            mouse, corner = dpg.get_mouse_pos(local=False), dpg.get_item_rect_min("image_canvas")
+            pixel = self._strip.pixel_at(mouse[0] - corner[0], mouse[1] - corner[1])
+            if pixel is not None:
+                self.select_pixel(pixel)
+
+    def _show_image(self):
+        error = self.render.error if self.render else self._algorithm_error
+        samples = self.render.samples if self.render else 0
+        if (self.render, samples, error) == self._shown:
+            return
+        self._shown = self.render, samples, error
+        image = self.render.image if self.render else [[0, 0, 0]] * self.scene.camera.pixels
+        note = f"{samples:,} of {MAX_SAMPLES:,} samples per pixel"
+        self._strip.show(image, error or note, is_error=bool(error))
+
+    # ---- loading -------------------------------------------------------------
 
     def _load(self):
+        """Read the scene and algorithm files, and start again."""
         try:
-            self.scene, scene_error = load_scene(self.scene_path), ""
-        except SceneError as error:
-            self.scene, scene_error = None, str(error)
-        dpg.set_value("description", scene_error or self.scene.description)
-        dpg.configure_item("description", color=style.ERROR if scene_error else style.MUTED)
+            self.scene, error = load_scene(self.scene_path), ""
+        except SceneError as problem:
+            self.scene, error = None, str(problem)
+        dpg.set_value("description", error or self.scene.description)
+        dpg.configure_item("description", color=style.ERROR if error else style.MUTED)
 
         scenes = sorted(self.scene_path.parent.glob("*.toml"))
         dpg.configure_item("scene_menu", items=[p.name for p in scenes])
@@ -107,54 +151,158 @@ class App:
         algorithms = algorithm_files(self.algorithm_path.parent)
         dpg.configure_item("algorithm_menu", items=[p.name for p in algorithms])
         dpg.set_value("algorithm_menu", self.algorithm_path.name)
+
+        if self.scene:
+            pixels = self.scene.camera.pixels
+            self.pixel = pixels // 2 if self.pixel is None else min(self.pixel, pixels - 1)
         self._start_render()
+        self.mode.reset()
+        if self._size:
+            self._layout()
 
     def _start_render(self):
-        if self.render:
-            self.render.stop()
-        self.render, self.algorithm_error = None, ""
-        if self.scene is None:
-            return
-        try:
-            radiance = load_algorithm(self.algorithm_path)
-            self.render = Render(self.algorithm_path, radiance, self.scene)
-        except AlgorithmError as error:
-            self.algorithm_error = str(error)
+        self.render, self._algorithm_error = None, ""
+        if self.scene:
+            try:
+                radiance = load_algorithm(self.algorithm_path)
+                self.render = Render(self.algorithm_path, radiance, self.scene, self.subpixel)
+            except AlgorithmError as error:
+                self._algorithm_error = str(error)
+        self._renderer.current = self.render
 
-    def _refresh_image(self):
-        if self.scene is None or time.monotonic() < self.next_refresh:
-            return
-        self.next_refresh = time.monotonic() + REFRESH
-        error = self.render.error if self.render else self.algorithm_error
-        samples = self.render.samples if self.render else 0
-        if (samples, error) == self.last_shown:
-            return
-        self.last_shown = samples, error
+    # ---- callbacks: these run on another thread, so they only leave a note ----
 
-        note = f"{samples:,} of {MAX_SAMPLES:,} samples per pixel"
-        image = self.render.image if self.render else [[0, 0, 0]] * self.scene.camera.pixels
-        show_image(image, error or note)
-        dpg.configure_item("image_note", color=style.ERROR if error else style.MUTED)
+    def _pick_scene(self, sender, name):
+        def change():
+            self.scene_path = self.scene_path.parent / name
+            self._load()
+        self.later(change)
 
-    def _draw(self, width, height):
-        side = max(100, min(height - 2 * MARGIN, width - MIN_PANEL - 3 * MARGIN))
-        panel_x = side + 2 * MARGIN
-        panel = max(100, width - panel_x - MARGIN)
-        top = (height - side) // 2
+    def _pick_algorithm(self, sender, name):
+        def change():
+            self.algorithm_path = self.algorithm_path.parent / name
+            self._load()
+        self.later(change)
 
-        dpg.configure_item("scene_window", pos=[MARGIN, top], width=side, height=side)
+    def _pick_mode(self, sender, title):
+        def change():
+            self.mode = self._modes[title]
+            self.mode.reset()
+            self._layout()
+        self.later(change)
+
+    def _pick_panel(self, sender, title, slot):
+        def change():
+            self._panels[slot] = self._panel_kinds[title](self)
+            self._layout()
+        self.later(change)
+
+    def _pick_sampling(self, sender, on):
+        def change():
+            self.subpixel = on
+            self._start_render()
+            self.mode.reset()
+            self.redraw()
+        self.later(change)
+
+    def _reload(self):
+        self.later(self._load)
+
+    def _press(self, sender, code):
+        for name, key in KEYS.items():
+            if code == key:
+                self.later(lambda name=name: self.scene and self.mode.key(name))
+
+    # ---- widgets and layout --------------------------------------------------
+
+    def _build(self):
+        fixed = dict(no_title_bar=True, no_move=True, no_resize=True, no_scrollbar=True,
+                     no_scroll_with_mouse=True, no_collapse=True, no_close=True,
+                     no_bring_to_front_on_focus=True)
+        with dpg.window(tag="scene_window", **fixed):
+            with dpg.drawlist(100, 100, tag="scene_canvas"):
+                dpg.add_draw_layer(tag="scene_layer")
+                dpg.add_draw_layer(tag="mode_layer")
+
+        with dpg.window(tag="menu_window", **fixed):
+            self._menu("scene_menu", "Scene", self._pick_scene,
+                       lambda: dpg.add_button(label="Reload", width=BUTTON, callback=self._reload))
+            self._menu("algorithm_menu", "Algorithm", self._pick_algorithm)
+            self._menu("mode_menu", "Mode", self._pick_mode)
+            dpg.configure_item("mode_menu", items=list(self._modes))
+            dpg.set_value("mode_menu", self.mode.title)
+            dpg.add_checkbox(label="Sample all over each pixel", tag="subpixel",
+                             default_value=self.subpixel, callback=self._pick_sampling)
+            dpg.add_spacer(height=4)
+            dpg.add_text("", tag="description")
+        with dpg.window(tag="toolbar_window", **fixed):
+            dpg.add_group(tag="toolbar")
+        with dpg.window(tag="image_window", **fixed):
+            dpg.add_drawlist(100, image_strip.HEIGHT, tag="image_canvas")
+
+        with dpg.theme() as card, dpg.theme_component(dpg.mvAll):
+            dpg.add_theme_color(dpg.mvThemeCol_WindowBg, style.SCENE)
+            dpg.add_theme_style(dpg.mvStyleVar_WindowRounding, 8)
+            dpg.add_theme_style(dpg.mvStyleVar_WindowPadding, 12, 8)
+        for slot, panel in enumerate(self._panels):
+            with dpg.window(tag=f"card_{slot}", **fixed):
+                dpg.add_combo(list(self._panel_kinds), default_value=panel.title, width=220,
+                              callback=self._pick_panel, user_data=slot)
+                dpg.add_group(tag=f"card_body_{slot}")
+            dpg.bind_item_theme(f"card_{slot}", card)
+
+        with dpg.handler_registry():
+            dpg.add_key_press_handler(callback=self._press)
+
+    def _menu(self, tag, label, callback, extra=None):
+        with dpg.group(horizontal=True, xoffset=LABEL):
+            dpg.add_text(label)
+            with dpg.group(horizontal=True, horizontal_spacing=8):
+                dpg.add_combo([], tag=tag, callback=callback)
+                if extra:
+                    extra()
+        dpg.add_spacer(height=2)
+
+    def _layout(self):
+        """Place everything for the current window size, and draw it all again."""
+        width, height = self._size
+        side = self._side = max(100, min(height - 2 * MARGIN, width - MIN_PANEL - 3 * MARGIN))
+        x = side + 2 * MARGIN
+        panel = max(100, width - x - MARGIN)
+
+        dpg.configure_item("scene_window", pos=[MARGIN, (height - side) // 2], width=side, height=side)
         dpg.configure_item("scene_canvas", width=side, height=side)
-        dpg.configure_item("panel_window", pos=[panel_x, MARGIN], width=panel, height=HEADER)
         dpg.configure_item("scene_menu", width=panel - LABEL - BUTTON - 8)
         dpg.configure_item("algorithm_menu", width=panel - LABEL)
+        dpg.configure_item("mode_menu", width=panel - LABEL)
         dpg.configure_item("description", wrap=panel)
-        canvas_height = max(100, height - 2 * MARGIN - HEADER)
-        dpg.configure_item("panel_canvas_window", pos=[panel_x, MARGIN + HEADER], width=panel, height=canvas_height)
-        dpg.configure_item("panel_canvas", width=panel, height=canvas_height)
 
-        dpg.delete_item("scene_canvas", children_only=True)
-        dpg.delete_item("panel_canvas", children_only=True)
-        if self.scene:
-            draw_scene("scene_canvas", self.scene, side)
-            draw_panel("panel_canvas", self.scene, panel, canvas_height)
-            self.last_shown = None  # the image was just redrawn blank
+        y = MARGIN
+        toolbar = self.mode.toolbar_height
+        for window, tall in (("menu_window", HEADER), ("toolbar_window", toolbar),
+                             ("image_window", image_strip.HEIGHT)):
+            dpg.configure_item(window, pos=[x, y], width=panel, height=max(tall, 1), show=tall > 0)
+            y += tall
+        dpg.configure_item("image_canvas", width=panel)
+
+        room = height - MARGIN - y - GAP
+        slots = 2 if (room - GAP) / 2 >= MIN_CARD else 1
+        card = max(MIN_CARD, (room - (slots - 1) * GAP) // slots)
+        for slot in range(2):
+            dpg.configure_item(f"card_{slot}", pos=[x, y + GAP + slot * (card + GAP)],
+                               width=panel, height=card, show=slot < slots)
+        self._draw_all(side, panel, card)
+
+    def _draw_all(self, side, panel, card):
+        for item in ("scene_layer", "mode_layer", "toolbar", "image_canvas", "card_body_0", "card_body_1"):
+            dpg.delete_item(item, children_only=True)
+        if self.scene is None:
+            return
+        draw_scene("scene_layer", self.scene, side)
+        self.mode.build_toolbar("toolbar", panel)
+        self._strip = image_strip.ImageStrip("image_canvas", self.scene.camera.pixels, panel)
+        self._strip.select(self.pixel)
+        self._shown = None
+        for slot, current in enumerate(self._panels):
+            current.build(f"card_body_{slot}", panel - 24, card - CARD_HEADER - 8)
+        self.redraw()

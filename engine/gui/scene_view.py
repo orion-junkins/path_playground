@@ -7,12 +7,14 @@ from core.scene import unit_vector
 from engine.gui import style
 
 
+def to_screen(side):
+    """A function from scene positions to positions in a square drawing."""
+    return lambda point: [float(point[0]) * side, (1 - float(point[1])) * side]
+
+
 def draw_scene(parent, scene, side):
     """Draw the unit square at `side` screen pixels, with y pointing up."""
-
-    def screen(point):
-        return [float(point[0]) * side, (1 - float(point[1])) * side]
-
+    screen = to_screen(side)
     dpg.draw_rectangle(
         [0, 0], [side, side], fill=style.SCENE, color=style.SCENE, parent=parent
     )

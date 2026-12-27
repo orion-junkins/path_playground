@@ -6,5 +6,6 @@ You do not need any of this to understand the renderers in core/.
     color.py       converts between screen colors and amounts of light
     scene_file.py  reads .toml scene files
     render.py      loads an algorithm and runs it in the background
+    record.py      records one path of an algorithm, so it can be drawn
     gui/           the window and everything drawn in it
 """

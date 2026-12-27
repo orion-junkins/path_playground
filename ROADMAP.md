@@ -1,0 +1,33 @@
+# Roadmap
+
+What is planned for 2DPT, in priority order, and why.
+
+## Goals
+
+1. **Short term: a 30 minute talk that sells the course.** It will be previewed in classrooms this term. It needs things that move, look good on a projector, and make one idea click at a time.
+2. **Longer term: exercises.** Parts of the code will be removed so that students write them again. So the code in `core/` has to stay short, regular and easy to cut pieces out of, with tests that can check a student's version.
+
+## Features
+
+Groundwork comes first, because the visualizations are built on it. After that, features are ordered by how much they add to the talk.
+
+| # | Feature | Why it is here | Status |
+| --- | --- | --- | --- |
+| 1 | Pixel count set by the scene file | Already in place: `pixels` under `[camera]` | Done |
+| 2 | Groundwork: pluggable panels and modes, recorded paths | Every visualization below needs it | Done |
+| 3 | Subpixel sampling toggle: pixel center, or anywhere in the pixel | Small, and shows where soft edges come from | Done |
+| 4 | Animated objects with play and pause, and two example scenes: a triangle moving up and down, and a rotating mirror | The quickest way to show how the scene and the 1D image relate | Next |
+| 5 | Better path tracers: next event estimation, then other classical variance reduction | The core of the course. Every file keeps the same structure, so the key difference stands out | In progress |
+| 6 | Single ray mode: step through one path with the arrow keys, for a pixel you choose, showing the BRDF distribution at each hit | The centerpiece of the talk | Planned |
+| 7 | BRDF visualizations | Open ended. Shares the drawing of distributions with 6 | Planned |
+| 8 | Variance of every pixel as the image converges | Makes 5 visible: the same scene, less noise | Planned |
+| 9 | Variance of one pixel over time | The same, in detail. Shows that four times the samples halve the noise | Planned |
+| 10 | All rays mode: the steps of 6 for every pixel at once | Chaotic, so it comes after students understand one ray | Planned |
+
+## Ideas for later
+
+- Exercises: remove a function body from `core/`, and let `tests/` check the student's version.
+- Glossy materials, between diffuse and mirror.
+- More scenes, including closed rooms where light bounces many times.
+- Faster rendering. The renderer is plain Python on one processor core, which is enough for 64 pixels but shows in animated scenes.
+- Testing on Windows.
