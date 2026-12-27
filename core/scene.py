@@ -84,6 +84,44 @@ class AreaLight:
         middle = np.array(self.position)
         return middle - along, middle + along
 
+    def cosine_coverage(self, point, normal):
+        """How much of the view from a surface this light fills, ignoring shadows.
+
+        This is the integral of cos(angle to the normal) over the directions
+        that lead to the light. It runs from 0 to 2, which is the whole view.
+        The integral of cos is sin, and the sine of a direction's angle is how
+        far it leans along the surface, so only the light's two ends matter.
+        """
+        start, end = (e - point for e in self.endpoints)
+        if np.dot(start + end, unit_vector(self.direction)) >= 0:
+            return 0.0  # the point is behind the light
+
+        # Cut off any part of the light that is below the surface.
+        start_height, end_height = np.dot(start, normal), np.dot(end, normal)
+        if start_height <= 0 and end_height <= 0:
+            return 0.0
+        if start_height * end_height < 0:
+            level = start + (end - start) * start_height / (start_height - end_height)
+            start, end = (level, end) if start_height < 0 else (start, level)
+
+        tangent = np.array([-normal[1], normal[0]])
+        sines = [np.dot(e, tangent) / np.linalg.norm(e) for e in (start, end)]
+        return abs(sines[1] - sines[0])
+
+
+@dataclass
+class LightSample:
+    """A point picked on a light, as seen from a surface."""
+
+    direction: np.ndarray  # from the surface towards the light, length 1
+    distance: float
+    emission: np.ndarray  # light given off towards the surface
+    pdf: float  # density of this direction, per radian
+
+    def reached_by(self, hit):
+        """Did a ray sent in this direction get here, or hit something first?"""
+        return hit is None or hit.distance > self.distance - 1e-6
+
 
 @dataclass
 class Scene:
@@ -96,6 +134,44 @@ class Scene:
     def intersect(self, ray, include_lights=True):
         """The first Hit along the ray, or None if it leaves the scene."""
         return self._segments.nearest_hit(ray, include_lights)
+
+    def sample_light(self, point, position):
+        """Aim from a point at a spot on the lights. Returns a LightSample.
+
+        Imagine all of the lights laid end to end. `position` says where along
+        that line, from 0 to 1, so a random number picks every spot equally often.
+        """
+        if not self.lights:
+            return LightSample(np.array([0.0, 1.0]), 0.0, np.zeros(3), np.inf)
+
+        along = position * sum(light.width for light in self.lights)
+        for light in self.lights:
+            if along < light.width:
+                break
+            along -= light.width
+
+        start, end = light.endpoints
+        to_light = start + (end - start) * along / light.width - point
+        distance = np.linalg.norm(to_light)
+        direction = to_light / distance
+        facing = unit_vector(light.direction)
+        if np.dot(direction, facing) >= 0:  # seen from behind, where it is dark
+            return LightSample(direction, distance, np.zeros(3), np.inf)
+        return LightSample(
+            direction, distance, light.emission, self.light_pdf(direction, distance, facing)
+        )
+
+    def light_pdf(self, direction, distance, light_normal):
+        """How likely sample_light is to pick the direction to a spot on a light.
+
+        Every spot is equally likely, with density 1 / (total width). As seen
+        from a surface, though, a stretch of light looks smaller when it is far
+        away or tilted. The same probability then fits into fewer radians, so
+        the density per radian goes up.
+        """
+        total_width = sum(light.width for light in self.lights)
+        tilt = abs(np.dot(direction, light_normal))
+        return distance / (tilt * total_width)
 
     @cached_property
     def _segments(self):
