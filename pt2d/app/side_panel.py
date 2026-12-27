@@ -38,7 +38,7 @@ def _draw_image(parent, camera, y, width):
     y += STRIP_HEIGHT + 6
     dpg.draw_text([0, y], "top of view", color=style.MUTED, size=13, parent=parent)
     label = "bottom of view"
-    dpg.draw_text([width - 84, y], label, color=style.MUTED, size=13, parent=parent)
+    dpg.draw_text([width - 69, y], label, color=style.MUTED, size=13, parent=parent)
     return y + 16
 
 

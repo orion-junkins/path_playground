@@ -11,7 +11,7 @@ from pt2d.app.side_panel import draw_panel
 
 MARGIN = 20
 MIN_PANEL = 340
-HEADER = 112  # room for the scene picker and description above the panel drawing
+HEADER = 106  # room for the scene picker and description above the panel drawing
 
 
 class App:
@@ -48,7 +48,7 @@ class App:
                 dpg.add_button(label="Reload", tag="reload", width=80, callback=self._reload)
             dpg.add_spacer(height=6)
             dpg.add_text("", tag="description", color=style.MUTED)
-            dpg.add_spacer(height=14)
+        with dpg.window(tag="panel_canvas_window", **fixed):
             dpg.add_drawlist(100, 100, tag="panel_canvas")
 
     # Callbacks run on another thread, so they only leave a note for _update.
@@ -88,10 +88,11 @@ class App:
 
         dpg.configure_item("scene_window", pos=[MARGIN, top], width=side, height=side)
         dpg.configure_item("scene_canvas", width=side, height=side)
-        dpg.configure_item("panel_window", pos=[panel_x, MARGIN], width=panel, height=height - 2 * MARGIN)
+        dpg.configure_item("panel_window", pos=[panel_x, MARGIN], width=panel, height=HEADER)
         dpg.configure_item("picker", width=panel - 88)
         dpg.configure_item("description", wrap=panel)
         canvas_height = max(100, height - 2 * MARGIN - HEADER)
+        dpg.configure_item("panel_canvas_window", pos=[panel_x, MARGIN + HEADER], width=panel, height=canvas_height)
         dpg.configure_item("panel_canvas", width=panel, height=canvas_height)
 
         dpg.delete_item("scene_canvas", children_only=True)
