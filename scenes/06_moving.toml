@@ -1,0 +1,9 @@
+name = "Moving triangle"
+description = "Press Play. As the triangle moves up and down, it moves left and right in the image."
+duration = 4
+
+[[objects]]
+position = [0.68, 0.18]
+size = 0.13
+color = [0.90, 0.42, 0.36]
+end = { position = [0.68, 0.78] }

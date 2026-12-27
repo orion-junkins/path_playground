@@ -6,6 +6,7 @@ can read these fields:
     scene           the Scene being shown, or None if its file has an error
     algorithm_path  the algorithm file
     render          the Render being shown: image, samples, error. Can be None
+    playback        frame, frames and playing, for scenes that move
     pixel           the selected pixel, changed by clicking on the image
     subpixel        True if rays go through random spots in their pixel
 """
@@ -19,11 +20,12 @@ import dearpygui.dearpygui as dpg
 from engine.gui import image_strip, style
 from engine.gui.modes import mode_classes
 from engine.gui.panels import panel_classes
+from engine.gui.playback import Playback
 from engine.gui.scene_view import draw_scene, to_screen
 from engine.render import (
     MAX_SAMPLES, AlgorithmError, Render, Renderer, algorithm_files, load_algorithm,
 )
-from engine.scene_file import SceneError, load_scene
+from engine.scene_file import SceneError, load_frames
 
 MARGIN = 20
 MIN_PANEL = 340
@@ -31,6 +33,7 @@ LABEL = 84  # width of the menu labels
 BUTTON = 80
 REFRESH = 0.1  # seconds between updates of the image and panels
 HEADER = 202  # room for the menus and description, without a mode's toolbar
+PLAYBACK = 46  # room for the play button, when the scene moves
 GAP = 14
 CARD_HEADER = 44
 MIN_CARD = 90
@@ -46,7 +49,11 @@ class App:
         self.render = None
         self.pixel = None
         self.subpixel = True
+        self.playback = Playback(1, 1)
 
+        self._scenes = []  # one per frame
+        self._renders = []  # one per frame, made when first needed
+        self._radiance = None
         self._algorithm_error = ""
         self._renderer = Renderer()
         self._todo = queue.SimpleQueue()  # what callbacks asked for
@@ -109,6 +116,9 @@ class App:
             self._layout()
         if self.scene is None:
             return
+        self.playback.advance()
+        if self.scene is not self._scenes[self.playback.frame]:
+            self._show_frame()
         self._pick_pixel()
         self.mode.update()
         if time.monotonic() >= self._next_refresh:
@@ -139,8 +149,11 @@ class App:
     def _load(self):
         """Read the scene and algorithm files, and start again."""
         try:
-            self.scene, error = load_scene(self.scene_path), ""
+            self._scenes, duration = load_frames(self.scene_path)
+            self.playback = Playback(len(self._scenes), duration)
+            self.scene, error = self._scenes[0], ""
         except SceneError as problem:
+            self._scenes, self.playback = [], Playback(1, 1)
             self.scene, error = None, str(problem)
         dpg.set_value("description", error or self.scene.description)
         dpg.configure_item("description", color=style.ERROR if error else style.MUTED)
@@ -161,14 +174,42 @@ class App:
             self._layout()
 
     def _start_render(self):
-        self.render, self._algorithm_error = None, ""
-        if self.scene:
-            try:
-                radiance = load_algorithm(self.algorithm_path)
-                self.render = Render(self.algorithm_path, radiance, self.scene, self.subpixel)
-            except AlgorithmError as error:
-                self._algorithm_error = str(error)
+        self._radiance, self._algorithm_error = None, ""
+        self._renders = [None] * len(self._scenes)
+        try:
+            self._radiance = load_algorithm(self.algorithm_path)
+        except AlgorithmError as error:
+            self._algorithm_error = str(error)
+        self._resume_render()
+
+    def _resume_render(self):
+        """Work on the image of the current frame, from wherever it had got to."""
+        self.render = None
+        if self.scene and self._radiance:
+            frame = self.playback.frame
+            if self._renders[frame] is None:
+                self._renders[frame] = Render(
+                    self.algorithm_path, self._radiance, self.scene, self.subpixel
+                )
+            self.render = self._renders[frame]
         self._renderer.current = self.render
+
+    def _show_frame(self):
+        self.scene = self._scenes[self.playback.frame]
+        self._resume_render()
+        dpg.delete_item("scene_layer", children_only=True)
+        draw_scene("scene_layer", self.scene, self._side)
+        dpg.set_value("frame", self.playback.frame)
+        self._next_refresh = 0.0  # show the new image right away
+        self.mode.moved()
+        self.redraw()
+
+    def _toggle_play(self):
+        self.playback.toggle()
+        self._label_play()
+
+    def _label_play(self):
+        dpg.configure_item("play", label="Pause" if self.playback.playing else "Play")
 
     # ---- callbacks: these run on another thread, so they only leave a note ----
 
@@ -205,20 +246,30 @@ class App:
             self.redraw()
         self.later(change)
 
+    def _pick_frame(self, sender, frame):
+        def change():
+            self.playback.go_to(frame)
+            self._label_play()
+        self.later(change)
+
     def _reload(self):
         self.later(self._load)
 
     def _press(self, sender, code):
         for name, key in KEYS.items():
             if code == key:
-                self.later(lambda name=name: self.scene and self.mode.key(name))
+                self.later(lambda name=name: self._key(name))
+
+    def _key(self, name):
+        if self.scene and not self.mode.key(name) and name == "space":
+            self._toggle_play()
 
     # ---- widgets and layout --------------------------------------------------
 
     def _build(self):
         fixed = dict(no_title_bar=True, no_move=True, no_resize=True, no_scrollbar=True,
                      no_scroll_with_mouse=True, no_collapse=True, no_close=True,
-                     no_bring_to_front_on_focus=True)
+                     no_bring_to_front_on_focus=True, min_size=[1, 1])
         with dpg.window(tag="scene_window", **fixed):
             with dpg.drawlist(100, 100, tag="scene_canvas"):
                 dpg.add_draw_layer(tag="scene_layer")
@@ -235,6 +286,10 @@ class App:
                              default_value=self.subpixel, callback=self._pick_sampling)
             dpg.add_spacer(height=4)
             dpg.add_text("", tag="description")
+        with dpg.window(tag="playback_window", **fixed), dpg.group(horizontal=True, xoffset=LABEL + 8):
+            dpg.add_button(label="Play", tag="play", width=LABEL,
+                           callback=lambda: self.later(self._toggle_play))
+            dpg.add_slider_int(tag="frame", format="", callback=self._pick_frame)
         with dpg.window(tag="toolbar_window", **fixed):
             dpg.add_group(tag="toolbar")
         with dpg.window(tag="image_window", **fixed):
@@ -279,7 +334,12 @@ class App:
 
         y = MARGIN
         toolbar = self.mode.toolbar_height
-        for window, tall in (("menu_window", HEADER), ("toolbar_window", toolbar),
+        playback = PLAYBACK if self.playback.frames > 1 else 0
+        self._label_play()
+        dpg.configure_item("frame", max_value=max(self.playback.frames - 1, 1), width=panel - LABEL - 8)
+        dpg.set_value("frame", self.playback.frame)
+        for window, tall in (("menu_window", HEADER), ("playback_window", playback),
+                             ("toolbar_window", toolbar),
                              ("image_window", image_strip.HEIGHT)):
             dpg.configure_item(window, pos=[x, y], width=panel, height=max(tall, 1), show=tall > 0)
             y += tall

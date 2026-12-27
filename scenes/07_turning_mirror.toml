@@ -1,0 +1,11 @@
+name = "Turning mirror"
+description = "Press Play. The mirror flashes only when it sends light from the lamp to the camera."
+duration = 6
+
+[[objects]]
+position = [0.6, 0.38]
+size = 0.14
+rotation = -60
+color = [0.84, 0.88, 0.95]
+specularity = 0.85
+end = { rotation = 60 }
