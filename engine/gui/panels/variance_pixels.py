@@ -20,8 +20,8 @@ class Panel(KeepPanel):
     title = "Variance of every pixel"
     order = 10
 
-    def curves(self):
-        render = self.app.render
+    @staticmethod
+    def curves(render):
         return render.variance, render.variance / max(render.samples, 1)
 
     def build(self, parent, width, height):
@@ -39,13 +39,14 @@ class Panel(KeepPanel):
         render = self.app.render
         if render is None or render.samples < 2:
             return
-        single, average = self.curves()
+        single, average = self.curves(render)
+        kept = self.curves(self.kept) if self.kept else None
         for series, values in ((self.single, single), (self.average, average)):
             self._show(series, values)
-        for series, values in zip((self.old_single, self.old_average), self.kept or ([], [])):
+        for series, values in zip((self.old_single, self.old_average), kept or ([], [])):
             self._show(series, values)
-        dpg.set_item_label(self.old_average, self.kept_name if self.kept else "##kept")
-        self._fit(max(single.max(), self.kept[0].max() if self.kept else 0))
+        dpg.set_item_label(self.old_average, self.kept_label)
+        self._fit(max(single.max(), kept[0].max() if kept else 0))
 
         pixel = self.app.pixel
         self.chart.set(self.marker, [pixel + 0.5])
@@ -59,7 +60,7 @@ class Panel(KeepPanel):
 
     def _fit(self, highest):
         """Keep the axis still, unless the curve would leave it at the top."""
-        top = int(np.ceil(np.log10(max(highest, 1e-6)) + 0.3))
+        top = int(np.ceil(np.log10(highest or 1) + 0.3))
         if self.top is None or top > self.top:
             self.top = top
             self.chart.limits(y=(10.0 ** (top - DECADES), 10.0**top))

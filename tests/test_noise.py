@@ -37,6 +37,13 @@ class Noise(unittest.TestCase):
             self.assertAlmostEqual(mean, samples[:n].mean())
             self.assertAlmostEqual(wrong, samples[:n].std(ddof=1) / np.sqrt(n))
 
+    def test_equal_samples_have_no_noise_at_all(self):
+        self.assertFalse(convergence(np.full(5000, 0.1, dtype=np.float32))[2].any())
+        render = Render("same.py", lambda scene, ray, rng: np.full(3, 0.1), Scene(""))
+        for _ in range(300):
+            render.add_sample()
+        self.assertFalse(render.variance.any())
+
     def test_four_times_the_samples_halve_the_error(self):
         # A coin toss has standard deviation 1/2.
         tosses = np.random.default_rng(3).integers(0, 2, 40000)

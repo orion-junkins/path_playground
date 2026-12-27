@@ -91,3 +91,26 @@ class BounceCounter:
 def look_around(scene, hit, angles):
     """What a surface point sees in each direction: a list of hits, or None."""
     return [scene.intersect(Ray(hit.point, from_angle(angle, hit.normal))) for angle in angles]
+
+
+def direct_light(scene, ray, hit, count=360):
+    """The light that a surface point receives straight from the lights, and what it does with it.
+
+    Returns (angles, arriving, share, mirror): for evenly spaced angles, the
+    brightness that arrives and the share of it that is reflected to the viewer
+    (BRDF * cos), and then (angle, brightness, share) for the mirror direction.
+    The sum of arriving * share * (step in radians), plus the brightness times
+    the share of the mirror, is the light that the viewer sees.
+    """
+    angles = (np.arange(count) + 0.5) * 180 / count - 90
+    seen = look_around(scene, hit, angles)
+    arriving = np.array([0.0 if other is None else other.emission.mean() for other in seen])
+    material = hit.material
+    brightness = material.albedo.mean()
+    share = (1 - material.specularity) * brightness / 2 * np.cos(np.radians(angles))
+
+    bounced = core.brdf.reflect(ray.direction, hit.normal)
+    other = scene.intersect(Ray(hit.point, bounced))
+    mirror = (to_angle(bounced, hit.normal), 0.0 if other is None else other.emission.mean(),
+              material.specularity * brightness)
+    return angles, arriving, share, mirror

@@ -25,9 +25,6 @@ class Panel(KeepPanel):
     title = "One pixel: error"
     order = 21
 
-    def curves(self):
-        return convergence(self.app.render.history(self.app.pixel))
-
     def build(self, parent, width, height):
         self.build_bar(parent)
         self.chart = chart = Chart(
@@ -37,30 +34,32 @@ class Panel(KeepPanel):
         self.old = chart.line("##kept", style.MUTED, 1.0)
         self.actual = chart.line("actual error", ORANGE, 1.5)
         self.expected = chart.line("expected error", BLUE)
-        self.showing, self.top = None, None
+        self.showing, self.top = None, None  # the pixel, and the top of the axis
 
     def update(self):
         render = self.app.render
         if render is None or render.samples < 2:
             return
-        if self.showing != (render, self.app.pixel):
-            self.showing, self.top = (render, self.app.pixel), None
-        counts, average, error = self.curves()
+        if self.showing != self.app.pixel:
+            self.showing, self.top = self.app.pixel, None
+        counts, average, error = convergence(render.history(self.app.pixel))
         # Without at least one bright and one dark sample there is no estimate yet.
         known = error > 0
         self.chart.set(self.expected, counts[known], error[known])
         early = known & (counts <= counts[-1] / 4)
         self.chart.set(self.actual, counts[early], np.maximum(abs(average - average[-1])[early], 1e-30))
-        old_counts, old_error = (self.kept[0], self.kept[2]) if self.kept else (np.zeros(0), np.zeros(0))
+        old_counts, old_error = np.zeros(0), np.zeros(0)
+        if self.kept:
+            old_counts, _, old_error = convergence(self.kept.history(self.app.pixel))
         self.chart.set(self.old, old_counts[old_error > 0], old_error[old_error > 0])
-        dpg.set_item_label(self.old, self.kept_name if self.kept else "##kept")
+        dpg.set_item_label(self.old, self.kept_label)
         dpg.set_value(self.note, self._describe(counts[-1], error[-1]))
 
         highest = max(error.max(), old_error.max(initial=0))
-        top = int(np.ceil(np.log10(max(highest, 1e-6))))
-        if self.top is None or top > self.top:
-            self.top = top
-            self.chart.limits(y=(10.0 ** (top - DECADES), 10.0**top))
+        if highest > 0:  # keep the axis still, unless the curve would leave it at the top
+            self.top = max(int(np.ceil(np.log10(highest))), -99 if self.top is None else self.top)
+        top = self.top or 0
+        self.chart.limits(y=(10.0 ** (top - DECADES), 10.0**top))
 
     def _describe(self, count, error):
         if error == 0:

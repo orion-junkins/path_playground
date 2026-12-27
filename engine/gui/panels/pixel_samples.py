@@ -2,6 +2,8 @@
 
 A basic path tracer mostly returns black and now and then something bright.
 That is why it is noisy. Better algorithms return many similar values instead.
+A control variate can even return negative ones, to correct a guess that was too
+bright.
 """
 
 import dearpygui.dearpygui as dpg
@@ -30,7 +32,7 @@ class Panel(BasePanel):
         if render is None or render.samples < 2:
             return
         values = np.array(render.history(self.app.pixel))
-        lit = values[values > 0]
+        lit = values[values != 0]
         black = 100 * (1 - len(lit) / len(values))
         dpg.set_value(self.note, f"Pixel {self.app.pixel}: {black:.1f}% of {len(values):,} samples are black. "
                                  f"The average is {values.mean():.3f}")
@@ -41,9 +43,9 @@ class Panel(BasePanel):
         if len(lit) == 0:
             self.chart.limits(x=(0, 1), y=(0, 1))
             return
-        top = 1.05 * lit.max()
-        counts, edges = np.histogram(lit, bins=BINS, range=(0, top))
+        low, top = 1.05 * min(lit.min(), 0), 1.05 * max(lit.max(), 0)
+        counts, edges = np.histogram(lit, bins=BINS, range=(low, top))
         share = 100 * counts / len(values)
-        self.bars = self.chart.bars("lit samples", BLUE, 0.85 * top / BINS)
+        self.bars = self.chart.bars("lit samples", BLUE, 0.85 * (top - low) / BINS)
         self.chart.set(self.bars, (edges[:-1] + edges[1:]) / 2, share)
-        self.chart.limits(x=(0, top), y=(0, 1.15 * share.max()))
+        self.chart.limits(x=(low, top), y=(0, 1.15 * share.max()))

@@ -14,6 +14,7 @@ from pathlib import Path
 import numpy as np
 
 from core.image import sample_image
+from engine.noise import ROUNDING
 
 MAX_SAMPLES = 20000
 
@@ -96,7 +97,8 @@ class Render:
         count = self.samples + 1
         if count > 1:
             spread = self._sum_squares - self._sum**2 / count
-            self.variance = np.maximum(spread, 0) / (count - 1)
+            # When all samples are equal, rounding leaves a tiny spread behind.
+            self.variance = np.where(spread < ROUNDING * self._sum_squares, 0, spread) / (count - 1)
 
 
 class Renderer:

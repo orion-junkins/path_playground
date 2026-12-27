@@ -64,9 +64,13 @@ class Chart:
         dpg.set_value(series, [[float(v) for v in values] for values in data])
 
 
+def _made(key):
+    return key in _themes and dpg.does_item_exist(_themes[key])
+
+
 def _series_theme(color, weight):
     key = color, weight
-    if key not in _themes:
+    if not _made(key):
         with dpg.theme() as _themes[key], dpg.theme_component(dpg.mvAll):
             plots = dict(category=dpg.mvThemeCat_Plots)
             dpg.add_theme_color(dpg.mvPlotCol_Line, color, **plots)
@@ -77,7 +81,7 @@ def _series_theme(color, weight):
 
 
 def _plot_theme():
-    if "plot" not in _themes:
+    if not _made("plot"):
         with dpg.theme() as _themes["plot"], dpg.theme_component(dpg.mvAll):
             plots = dict(category=dpg.mvThemeCat_Plots)
             for target, color in {
@@ -94,4 +98,5 @@ def _plot_theme():
             dpg.add_theme_style(dpg.mvPlotStyleVar_PlotPadding, 4, 4, **plots)
             dpg.add_theme_style(dpg.mvPlotStyleVar_LegendPadding, 6, 4, **plots)
             dpg.add_theme_style(dpg.mvPlotStyleVar_MinorAlpha, 0.2, 0, **plots)
+            dpg.add_theme_style(dpg.mvPlotStyleVar_MinorTickLen, 0, 0, **plots)
     return _themes["plot"]

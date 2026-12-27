@@ -20,9 +20,6 @@ class Panel(KeepPanel):
     title = "One pixel: average"
     order = 20
 
-    def curves(self):
-        return convergence(self.app.render.history(self.app.pixel))
-
     def build(self, parent, width, height):
         self.build_bar(parent)
         self.chart = chart = Chart(parent, width, height - self.BAR, x_label="samples", x_log=True)
@@ -31,26 +28,24 @@ class Panel(KeepPanel):
         self.old = chart.line("##kept", style.MUTED, 1.0)
         self.final = chart.line("latest average", ORANGE, 1.0)
         self.average = chart.line("average so far", BLUE)
-        self.showing, self.top = None, 0
+        self.top = 0
 
     def update(self):
         render = self.app.render
         if render is None or render.samples < 2:
             return
-        if self.showing != (render, self.app.pixel):
-            self.showing, self.top = (render, self.app.pixel), 0
-        counts, average, error = self.curves()
+        counts, average, error = convergence(render.history(self.app.pixel))
         low, high = average - 2 * error, average + 2 * error
         self.chart.set(self.average, counts, average)
         self.chart.set(self.band, counts, low, high)
         self.chart.set(self.final, [1, MAX_SAMPLES], [average[-1]] * 2)
-        old = self.kept[:2] if self.kept else ([], [])
+        old = convergence(self.kept.history(self.app.pixel))[:2] if self.kept else ([], [])
         self.chart.set(self.old, *old)
-        dpg.set_item_label(self.old, self.kept_name if self.kept else "##kept")
+        dpg.set_item_label(self.old, self.kept_label)
         dpg.set_value(self.note, f"Pixel {self.app.pixel}: {average[-1]:.3f}, give or take {2 * error[-1]:.3f}")
 
         later = counts >= min(SETTLED, counts[-1])
         top = 1.1 * max(high[later].max(), 1e-3)
-        if top > self.top:
+        if not self.top / 3 < top <= self.top:  # otherwise keep the axis still
             self.top = top
             self.chart.limits(y=(0, top))
