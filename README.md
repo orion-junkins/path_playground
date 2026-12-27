@@ -43,7 +43,7 @@ You can also choose what to open:
 - **Mode** changes what the scene view shows. For now there is only the plain view.
 - **Sample all over each pixel** averages everything a pixel covers, which softens edges. Turn it off to send every ray through the exact center of its pixel.
 - **Rendered image** is the row of pixels the camera sees, drawn as a strip. Its left end is the top of the camera's view. It starts noisy and sharpens as samples add up. Click on it to select a pixel.
-- **The two boxes below** each show a panel that you choose from their menus. *Materials* lists the color and specularity of each triangle.
+- **The two boxes below** each show a panel that you choose from their menus. *Materials* lists the color and specularity of each triangle. The others are described under [Visualizations](#visualizations).
 - **Play** and the slider beside it appear when the scene moves. The space bar also plays and pauses. Each moment keeps its own image, so the picture sharpens as the motion repeats.
 - **Reload** reads the scene and algorithm files again, so you can edit either one and see the result without restarting. If an algorithm has a mistake, the error and its line number appear above the image.
 
@@ -98,6 +98,31 @@ Some things to know before showing it to a class:
 - Empty space is black, and there are no walls. Surfaces that face away from the light are dark unless light bounces onto them. `05_mirrors.toml` is nearly black, because most of its mirrors reflect empty space.
 - A 2D world changes some constants from the textbook. A diffuse BRDF is `albedo / 2` rather than `albedo / pi`, and light from a small source falls off with distance rather than distance squared. `core/brdf.py` explains the first.
 - Materials have only a color and a specularity for now. Specularity blends between a diffuse surface and a perfect mirror. There are no glossy reflections yet.
+
+## Visualizations
+
+"One pixel" and "one point" always mean the selected pixel, and the first surface that its middle sees. Brightness is the average of red, green and blue.
+
+**Panels**, for the two boxes:
+
+| Panel | What it shows | Try this |
+| --- | --- | --- |
+| Variance of every pixel | How much single samples differ, and how much the average still does. The gap between the curves is the number of samples | Press **Keep curve**, then choose another algorithm |
+| One pixel: average | The average after 1 sample, 2 samples and so on, with the range the exact answer is probably in | Compare a pixel at the edge of a triangle with one in the middle |
+| One pixel: error | The expected and the actual error. Four times the samples halve the expected error | Keep the curve of `path_tracer`, then choose `path_tracer_2_nee` |
+| One pixel: its samples | A histogram of what single samples returned | `path_tracer` returns mostly black. `path_tracer_6_control_variate` returns nearly the same value each time |
+| BRDF: where rays go | Rays bouncing off one surface: where they are sent, and how much light is reflected from there | Drag the specularity. Or choose `sample_uniform`, and see that the two shapes no longer match |
+| One point: light x BRDF | The rendering equation as graphs: arriving light, times the share reflected, gives the light to the viewer. Direct light only | Play `07_turning_mirror.toml` with a pixel on the mirror selected |
+| Compare path tracers | All path tracers side by side, each with the same time rather than the same number of samples | The winner depends on the scene |
+
+**Modes**, drawn over the scene:
+
+| Mode | What it shows |
+| --- | --- |
+| BRDF at every pixel | The diffuse lobe and the mirror direction where each pixel's ray lands. The mirror line lights up when it ends at a light |
+| All directions from one point | Every way a ray could bounce. The bright ones reach a light |
+
+The actual error is measured against the latest average, since the exact answer is not known. The expected error is not reliable for the first few samples, or while a pixel has not found any light yet.
 
 ## Add an algorithm
 

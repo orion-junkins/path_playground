@@ -14,6 +14,7 @@ from pathlib import Path
 import numpy as np
 
 from core.image import sample_image
+from engine.noise import ROUNDING
 
 MAX_SAMPLES = 20000
 
@@ -46,6 +47,12 @@ class Render:
 
     Read `image`, `samples` and `error` at any time. Nothing happens until a
     Renderer is told to work on it, and it can be put aside and resumed.
+
+    To show how noisy the image is, it also keeps track of brightness, which is
+    the average of red, green and blue:
+
+        variance     for each pixel, how much single samples differ
+        history(p)   the brightness of every sample so far of pixel p
     """
 
     def __init__(self, algorithm_path, radiance, scene, subpixel=True):
@@ -59,6 +66,11 @@ class Render:
         self._rng = np.random.default_rng(0)
         self._total = np.zeros_like(self.image)
 
+        pixels = scene.camera.pixels
+        self.variance = np.zeros(pixels)
+        self._brightness = np.zeros((MAX_SAMPLES, pixels), dtype=np.float32)
+        self._sum, self._sum_squares = np.zeros(pixels), np.zeros(pixels)
+
     @property
     def finished(self):
         return bool(self.error) or self.samples >= MAX_SAMPLES
@@ -70,8 +82,23 @@ class Render:
             self.error = _describe(error, self._path)
             return
         self._total += sample
+        self._count_brightness(sample.mean(axis=1))
         self.samples += 1
         self.image = self._total / self.samples
+
+    def history(self, pixel):
+        return self._brightness[: self.samples, pixel]
+
+    def _count_brightness(self, brightness):
+        """Update the variance without going through all earlier samples again."""
+        self._brightness[self.samples] = brightness
+        self._sum += brightness
+        self._sum_squares += brightness**2
+        count = self.samples + 1
+        if count > 1:
+            spread = self._sum_squares - self._sum**2 / count
+            # When all samples are equal, rounding leaves a tiny spread behind.
+            self.variance = np.where(spread < ROUNDING * self._sum_squares, 0, spread) / (count - 1)
 
 
 class Renderer:
