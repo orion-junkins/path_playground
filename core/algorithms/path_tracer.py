@@ -19,23 +19,24 @@ WHITE = np.ones(3)
 
 def radiance(scene, ray, rng):
     """One random sample of the light that arrives along a camera ray."""
+    light = BLACK
     throughput = WHITE
 
     while True:
         hit = scene.intersect(ray)
         if hit is None:
-            return BLACK  # the path left the scene without finding a light
+            return light  # the path left the scene
         if hit.material is None:
-            return throughput * hit.emission  # the path found a light
+            return light + throughput * hit.emission  # the path found a light
 
         # Bounce.
-        direction, weight = sample_brdf(hit.material, ray.direction, hit.normal, rng)
+        direction, weight, _ = sample_brdf(hit.material, ray.direction, hit.normal, rng)
         throughput = throughput * weight
 
         # Russian roulette: the less light a path carries, the likelier it ends.
         survival = min(throughput.max(), 0.95)
         if rng.random() >= survival:
-            return BLACK
+            return light
         throughput = throughput / survival
 
         ray = Ray(hit.point, direction)
