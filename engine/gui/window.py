@@ -126,6 +126,8 @@ class App:
             self._show_image()
             for panel in self._panels:
                 panel.update()
+        elif self.playback.playing:  # each frame is brief, so show every new sample
+            self._show_image()
 
     def _pick_pixel(self):
         if dpg.is_mouse_button_down(dpg.mvMouseButton_Left) and dpg.is_item_hovered("image_canvas"):
@@ -139,6 +141,8 @@ class App:
         samples = self.render.samples if self.render else 0
         if (self.render, samples, error) == self._shown:
             return
+        if self.playback.playing and samples == 0 and not error:
+            return  # keep the last frame's image until there is a new one, or it flashes black
         self._shown = self.render, samples, error
         image = self.render.image if self.render else [[0, 0, 0]] * self.scene.camera.pixels
         note = f"{samples:,} of {MAX_SAMPLES:,} samples per pixel"
@@ -275,6 +279,9 @@ class App:
                 dpg.add_draw_layer(tag="scene_layer")
                 dpg.add_draw_layer(tag="mode_layer")
 
+        with dpg.theme(tag="menu_theme"), dpg.theme_component(dpg.mvAll):
+            # Without this, the last entry of an open menu is cut off.
+            dpg.add_theme_style(dpg.mvStyleVar_WindowPadding, 8, 8)
         with dpg.window(tag="menu_window", **fixed):
             self._menu("scene_menu", "Scene", self._pick_scene,
                        lambda: dpg.add_button(label="Reload", width=BUTTON, callback=self._reload))
@@ -302,6 +309,7 @@ class App:
         for slot, panel in enumerate(self._panels):
             with dpg.window(tag=f"card_{slot}", **fixed):
                 dpg.add_combo(list(self._panel_kinds), default_value=panel.title, width=220,
+                              height_mode=dpg.mvComboHeight_Largest,
                               callback=self._pick_panel, user_data=slot)
                 dpg.add_group(tag=f"card_body_{slot}")
             dpg.bind_item_theme(f"card_{slot}", card)
@@ -313,7 +321,8 @@ class App:
         with dpg.group(horizontal=True, xoffset=LABEL):
             dpg.add_text(label)
             with dpg.group(horizontal=True, horizontal_spacing=8):
-                dpg.add_combo([], tag=tag, callback=callback)
+                dpg.add_combo([], tag=tag, callback=callback, height_mode=dpg.mvComboHeight_Largest)
+                dpg.bind_item_theme(tag, "menu_theme")
                 if extra:
                     extra()
         dpg.add_spacer(height=2)
