@@ -57,8 +57,9 @@ There are two main folders, and the split is deliberate.
 | --- | --- |
 | `core/algorithms/ambient_occlusion.py` | The simplest renderer: how open is the space around each point? |
 | `core/algorithms/path_tracer.py` | A basic path tracer with Russian roulette |
+| `core/algorithms/path_tracer_1_...` to `6_...` | The same path tracer with one idea changed in each, to reduce noise |
 | `core/brdf.py` | How light bounces: cosine sampling, mirrors, and the BRDF weight |
-| `core/scene.py` | What a scene is: materials, triangles, camera, lights |
+| `core/scene.py` | What a scene is: materials, triangles, camera, lights, and how to aim at a light |
 | `core/rays.py` | What a ray is, and what is known when it hits something |
 | `core/image.py` | How random samples become an image |
 
@@ -66,17 +67,34 @@ There are two main folders, and the split is deliberate.
 
 The other folders are `scenes/` (scene files), `tests/` and `tools/` (a random scene generator).
 
-A good reading order is `ambient_occlusion.py`, then `path_tracer.py`, then `brdf.py`.
+A good reading order is `ambient_occlusion.py`, then `path_tracer.py`, then `brdf.py`, then the numbered path tracers in order.
 
-## The two algorithms
+## The algorithms
 
 **Ambient occlusion** sends one random ray from each visible point and counts how often something is close by. It ignores lights and materials. Gaps come out dark and open surfaces come out white.
 
 **Path tracer** follows light backwards from the camera, bouncing at random until it reaches a light or leaves the scene. Russian roulette ends weak paths early without changing the average.
 
+**The numbered path tracers** all give the same image as the basic one, with different amounts of noise. The files share one structure, so comparing two of them shows exactly what changed:
+
+```bash
+diff core/algorithms/path_tracer.py core/algorithms/path_tracer_2_nee.py
+```
+
+| File | The one idea | Compare with |
+| --- | --- | --- |
+| `path_tracer_1_uniform.py` | Bounce in every direction equally often. This is what importance sampling improves on | `path_tracer.py` |
+| `path_tracer_2_nee.py` | Next event estimation: aim a ray at a light from every surface | `path_tracer.py` |
+| `path_tracer_3_mis.py` | Multiple importance sampling: combine aiming with bouncing | `path_tracer_2_nee.py` |
+| `path_tracer_4_stratified.py` | Spread the shadow rays evenly along the light | `path_tracer_2_nee.py` |
+| `path_tracer_5_resampled.py` | Consider several spots on the light, then test one good one | `path_tracer_2_nee.py` |
+| `path_tracer_6_control_variate.py` | Start from the exact unshadowed light, and sample only the shadows | `path_tracer_2_nee.py` |
+
+`01_single.toml` shows the differences best. In scenes with shiny triangles, most of the remaining noise comes from light that reaches a surface by way of a mirror. Aiming cannot find that light, so there the numbered tracers improve on the basic one much less.
+
 Some things to know before showing it to a class:
 
-- The path tracer only finds the light by chance. It does not aim rays at lights (next event estimation), so it is noisy for the first few seconds.
+- The basic path tracer only finds the light by chance, so it is noisy for the first few seconds. `path_tracer_2_nee.py` fixes that by aiming at lights.
 - Empty space is black, and there are no walls. Surfaces that face away from the light are dark unless light bounces onto them. `05_mirrors.toml` is nearly black, because most of its mirrors reflect empty space.
 - A 2D world changes some constants from the textbook. A diffuse BRDF is `albedo / 2` rather than `albedo / pi`, and light from a small source falls off with distance rather than distance squared. `core/brdf.py` explains the first.
 - Materials have only a color and a specularity for now. Specularity blends between a diffuse surface and a perfect mirror. There are no glossy reflections yet.
