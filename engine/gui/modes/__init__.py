@@ -20,6 +20,9 @@ To add a mode, add a file with a class named Mode:
         def key(self, name):
             ...  # "left", "right", "up", "down" or "space". Return True if used
 
+        def image(self):
+            ...  # to show another image than the rendered one, return (image, note)
+
 Callbacks of buttons run on another thread. Wrap what they do in
 `self.app.later(function)`, which runs it on the main thread. Start again from
 the beginning in `reset`, which runs when the scene, algorithm or pixel changes.
@@ -56,6 +59,9 @@ class BaseMode:
 
     def key(self, name):
         return False
+
+    def image(self):
+        return None
 
 
 def mode_classes():

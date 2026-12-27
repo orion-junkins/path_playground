@@ -23,7 +23,7 @@ class Mode(PathMode):
         return record_paths(self.app, [self.app.pixel], self.seed)
 
     def buttons(self):
-        return {"Find light": self.find_light}
+        return {**super().buttons(), "Find light": self.find_light}
 
     def find_light(self):
         """Skip ahead to the next path that brings back light. Many do not."""

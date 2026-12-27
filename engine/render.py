@@ -27,8 +27,8 @@ def algorithm_files(folder):
     return sorted(p for p in Path(folder).glob("*.py") if not p.name.startswith("_"))
 
 
-def load_algorithm(path):
-    """Read an algorithm file afresh and return its radiance function."""
+def load_algorithm(path, function="radiance", takes="scene, ray, rng"):
+    """Read an algorithm file afresh and return its main function."""
     path = Path(path)
     spec = importlib.util.spec_from_file_location(f"algorithm_{path.stem}", path)
     module = importlib.util.module_from_spec(spec)
@@ -37,9 +37,9 @@ def load_algorithm(path):
         exec(compile(path.read_text(encoding="utf-8"), str(path), "exec"), module.__dict__)
     except Exception as error:
         raise AlgorithmError(_describe(error, path)) from error
-    if not callable(getattr(module, "radiance", None)):
-        raise AlgorithmError(f"{path.name} needs a function radiance(scene, ray, rng)")
-    return module.radiance
+    if not callable(getattr(module, function, None)):
+        raise AlgorithmError(f"{path.name} needs a function {function}({takes})")
+    return getattr(module, function)
 
 
 class Render:

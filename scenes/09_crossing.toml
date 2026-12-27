@@ -1,0 +1,14 @@
+name = "Crossing"
+description = "Two triangles that cut through each other. Neither is in front, so no drawing order is right."
+
+[camera]
+fov = 60
+pixels = 16
+
+[[objects]]
+vertices = [[0.42, 0.74], [0.80, 0.34], [0.84, 0.40]]
+color = [0.95, 0.71, 0.33]
+
+[[objects]]
+vertices = [[0.42, 0.26], [0.84, 0.60], [0.80, 0.66]]
+color = [0.36, 0.60, 0.87]

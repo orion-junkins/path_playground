@@ -24,6 +24,7 @@ Groundwork comes first, because the visualizations are built on it. After that, 
 | 9 | Variance of one pixel over time | The same, in detail. Shows that four times the samples halve the noise | Done |
 | 10 | All rays mode: the steps of 6 for every pixel at once | Chaotic, so it comes after students understand one ray | Done |
 | 11 | More views: the rendering equation at one point, all directions from one point, and the path tracers racing on equal time | Each makes one idea visible that is hard to say in words | Done |
+| 12 | Rasterize mode: step through a textbook rasterizer with a depth buffer, one named step per slide | The other classic way to make an image, and a contrast to tracing rays | On a feature branch |
 
 ## Ideas for later
 

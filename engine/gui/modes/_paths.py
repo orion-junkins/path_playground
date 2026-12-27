@@ -14,7 +14,6 @@ stage has its own slot. In the all rays mode, matching stages of different paths
 share one, so that all of the rays move together.
 """
 
-import time
 from dataclasses import dataclass
 
 import dearpygui.dearpygui as dpg
@@ -25,16 +24,13 @@ from core.scene import Material
 from engine.color import light_to_screen
 from engine.directions import from_angle, to_angle
 from engine.gui import style
-from engine.gui.modes import BaseMode
+from engine.gui.modes._steps import StepMode, ease
 from engine.record import Sampled, record_path
-from engine.render import AlgorithmError
 
 LEAVES = 1.5  # how far to draw a ray that hits nothing: past the edge of the square
 SHADOW = (255, 200, 90)
 NONE = (0, 0, 0, 0)
 SECONDS = {"lobe": 0.5, "sample": 0.9, "end": 1.0}  # rays depend on their length
-PAUSE = 0.4  # between stages while playing
-LAST_PAUSE = 1.4  # after the last stage
 
 
 @dataclass
@@ -126,91 +122,32 @@ def took_mirror(step):
         step.direction, reflect(step.incoming, step.normal))
 
 
-class PathMode(BaseMode):
+class PathMode(StepMode):
     """Plays paths stage by stage. The two ray modes say which paths, and the words."""
 
-    toolbar_height = 142
     new_label = "New path"
+    play_labels = "Play rays", "Pause rays"
 
     def __init__(self, app):
         super().__init__(app)
         self.seed = 0
-        self.playing = False
-        self.paths, self.groups, self.error = [], [], ""
-        self.index = -1  # the slot being shown; -1 is before the first ray
-        self._began = 0.0
-        self._moving = False
-        self._caption = self._details = None
-
-    # ---- for each mode to fill in --------------------------------------------
+        self.paths = []
 
     def record(self):
-        """Return a list of recorded Paths for self.seed."""
+        """Return a list of recorded Paths for self.seed. For each mode to fill in."""
         raise NotImplementedError
 
-    def caption(self):
-        """Return what is happening now, as (sentence, smaller details)."""
-        raise NotImplementedError
-
-    def pace(self):
-        """How much time the current stage takes, compared to normal."""
-        return 1.0
-
-    # ---- playing -------------------------------------------------------------
+    def make_groups(self):
+        self.paths = []
+        self.paths = [stages_of(p, self.app.scene) for p in self.record()]
+        return line_up(self.paths)
 
     def reset(self):
         self.seed = 0
-        self.playing = False
-        self._load()
+        super().reset()
 
-    def moved(self):
-        """Trace the same paths, with the same random numbers, through the moved scene."""
-        index, began, playing = self.index, self._began, self.playing
-        at_end = index >= 0 and index == len(self.groups) - 1
-        self._load()
-        last = len(self.groups) - 1
-        self._go(last if at_end else min(index, last), animate=False)
-        if self.index == index:
-            self._began = began
-        self.playing = playing and bool(self.groups)
-        self._show_words()
-
-    def buttons(self):
-        """More buttons for the toolbar, as {label: function}."""
-        return {}
-
-    def _load(self, index=-1):
-        self.paths, self.groups, self.error = [], [], ""
-        try:
-            self.paths = [stages_of(p, self.app.scene) for p in self.record()]
-            self.groups = line_up(self.paths)
-        except Exception as error:  # a mistake in an algorithm should not end the app
-            self.playing = False
-            self.error = str(error) if isinstance(error, AlgorithmError) else (
-                f"{self.app.algorithm_path.name}: {type(error).__name__}: {error}")
-        self._go(index)
-
-    def _go(self, index, animate=True):
-        self.index = index
-        self._began = time.monotonic() if animate and index >= 0 else -np.inf
-        self._moving = True
-        self._show_words()
-
-    @property
-    def arrived(self):
-        """True once the current stage has finished moving."""
-        return time.monotonic() - self._began >= self._seconds()
-
-    def _seconds(self):
-        if self.index < 0:
-            return 0
-        return self.pace() * max(stage.seconds for stage in self.groups[self.index])
-
-    def forward(self):
-        if self.index + 1 < len(self.groups):
-            self._go(self.index + 1)
-        elif self.groups:
-            self.new_paths()
+    def at_end(self):
+        self.new_paths()
 
     def back(self):
         if self.index > 0 or (self.index == 0 and self.seed == 0):
@@ -224,70 +161,8 @@ class PathMode(BaseMode):
         self.seed += 1
         self._load(index=0)
 
-    def play_or_pause(self):
-        self.playing = not self.playing and bool(self.groups)
-        if self.playing and self.index < 0:
-            self.forward()
-        self._show_words()
-
-    def key(self, name):
-        if name in ("up", "down"):  # pixel 0 is at the top of the view
-            self.app.select_pixel(self.app.pixel + (1 if name == "down" else -1))
-            return True
-        action = {"right": self.forward, "left": self.back, "space": self.play_or_pause}.get(name)
-        if action is None:
-            return False
-        if name == "left":
-            self.playing = False
-        action()
-        return True
-
-    def update(self):
-        if not self.groups:
-            return
-        since = time.monotonic() - self._began
-        if self._moving:
-            self._moving = since < self._seconds()
-            self.app.redraw()
-            if not self._moving:
-                self._show_words()  # what the ray found is told once it gets there
-        elif self.playing:
-            last = self.index == len(self.groups) - 1
-            if since > self._seconds() + (LAST_PAUSE if last else PAUSE * self.pace()):
-                self.forward()
-
-    def progress(self, stage):
-        """How much of a stage to show, from 0 to 1."""
-        if stage.slot != self.index:
-            return float(stage.slot < self.index)
-        return float(np.clip((time.monotonic() - self._began) / (self.pace() * stage.seconds), 0, 1))
-
-    # ---- toolbar -------------------------------------------------------------
-
-    def build_toolbar(self, parent, width):
-        def button(label, action, **more):
-            return dpg.add_button(label=label, callback=lambda: self.app.later(action), **more)
-
-        with dpg.group(horizontal=True, horizontal_spacing=8, parent=parent):
-            button("Back", lambda: self.key("left"))
-            button("Next", lambda: self.key("right"))
-            self._play = button("Play rays", self.play_or_pause, width=96)
-            button(self.new_label, self.new_paths)
-            for label, action in self.buttons().items():
-                button(label, action)
-        dpg.add_spacer(height=4, parent=parent)
-        self._caption = dpg.add_text("", wrap=width, parent=parent)
-        self._details = dpg.add_text("", wrap=width, color=style.MUTED, parent=parent)
-        self._show_words()
-
-    def _show_words(self):
-        if not self._caption or not dpg.does_item_exist(self._caption):
-            return
-        sentence, details = (self.error, "") if self.error else self.caption()
-        dpg.set_value(self._caption, sentence)
-        dpg.configure_item(self._caption, color=style.ERROR if self.error else style.TEXT)
-        dpg.set_value(self._details, details)
-        dpg.configure_item(self._play, label="Pause rays" if self.playing else "Play rays")
+    def buttons(self):
+        return {self.new_label: self.new_paths}
 
 
 class PathArtist:
@@ -311,18 +186,18 @@ class PathArtist:
                 self._light_returns(stages, t)
             elif stage.kind == "lobe":
                 picking = stage.slot == now or stage.slot + 1 == now
-                self._lobe(stage.step, _ease(t), 1.0 if picking else 0.3)
+                self._lobe(stage.step, ease(t), 1.0 if picking else 0.3)
             elif stage.slot == now:
                 self._pick(stage.step, t)
 
     def _trace(self, stage, t):
-        tip = stage.start + _ease(t) * (stage.end - stage.start)
+        tip = stage.start + ease(t) * (stage.end - stage.start)
         self._line(stage.start, tip, _tint(stage.step.throughput), self.thickness)
         if t < 1 or stage.hit is not None:
             self._dot(tip, _tint(stage.step.throughput), self.thickness * 1.6)
 
     def _shadow(self, stage, t, fade):
-        tip = stage.start + _ease(t) * (stage.end - stage.start)
+        tip = stage.start + ease(t) * (stage.end - stage.start)
         blocked = t == 1 and stage.hit is not None and stage.hit.material is not None
         length, dash = np.linalg.norm(tip - stage.start), 0.012
         color = tuple(c / 255 for c in SHADOW)
@@ -389,7 +264,7 @@ class PathArtist:
 
     def _pulse(self, rays, color, t):
         lengths = [np.linalg.norm(s.end - s.start) for s in rays]
-        left = _ease(t) * sum(lengths)
+        left = ease(t) * sum(lengths)
         for stage, length in zip(reversed(rays), reversed(lengths)):
             if left <= 0:
                 break
@@ -417,7 +292,3 @@ def _tint(light):
     """The color of some light, at full brightness so that it can be seen."""
     light = np.asarray(light, dtype=float)
     return light_to_screen(light / light.max()) if light.max() > 0 else np.full(3, 0.5)
-
-
-def _ease(t):
-    return t * t * (3 - 2 * t)

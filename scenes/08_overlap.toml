@@ -1,0 +1,24 @@
+name = "Overlap"
+description = "Three triangles in front of each other. Made for the Rasterize mode."
+
+[camera]
+fov = 60
+pixels = 16
+
+[[objects]]                   # the middle one is drawn first
+position = [0.60, 0.53]
+size = 0.13
+rotation = 100
+color = [0.42, 0.72, 0.55]
+
+[[objects]]                   # then the far one, which is partly hidden
+position = [0.84, 0.76]
+size = 0.20
+rotation = 75
+color = [0.36, 0.60, 0.87]
+
+[[objects]]                   # then the near one, which covers part of the first
+position = [0.42, 0.42]
+size = 0.09
+rotation = 110
+color = [0.90, 0.42, 0.36]

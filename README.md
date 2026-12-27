@@ -40,7 +40,7 @@ You can also choose what to open:
 
 - **The square on the left** is the whole scene: the camera on the left with its field of view, the area light at the top, and the triangles. A brighter outline means a shinier triangle.
 - **Scene** and **Algorithm** choose what to render and how. Each entry is a file: scenes are in `scenes/`, and algorithms are in `core/algorithms/`.
-- **Mode** changes what the scene view shows. *Render* is the plain view. *Single ray* and *All rays* are described under [Follow the rays](#follow-the-rays), and the others under [Visualizations](#visualizations).
+- **Mode** changes what the scene view shows. *Render* is the plain view. *Single ray* and *All rays* are described under [Follow the rays](#follow-the-rays), *Rasterize* under [Rasterization](#rasterization), and the others under [Visualizations](#visualizations).
 - **Sample all over each pixel** averages everything a pixel covers, which softens edges. Turn it off to send every ray through the exact center of its pixel.
 - **Rendered image** is the row of pixels the camera sees, drawn as a strip. Its left end is the top of the camera's view. It starts noisy and sharpens as samples add up. Click on it to select a pixel.
 - **The two boxes below** each show a panel that you choose from their menus. *Materials* lists the color and specularity of each triangle. The others are described under [Visualizations](#visualizations).
@@ -58,6 +58,7 @@ There are two main folders, and the split is deliberate.
 | `core/algorithms/ambient_occlusion.py` | The simplest renderer: how open is the space around each point? |
 | `core/algorithms/path_tracer.py` | A basic path tracer with Russian roulette |
 | `core/algorithms/path_tracer_1_...` to `6_...` | The same path tracer with one idea changed in each, to reduce noise |
+| `core/rasterizer.py` | The other classic way to make an image: rasterization with a depth buffer |
 | `core/brdf.py` | How light bounces: cosine sampling, mirrors, and the BRDF weight |
 | `core/scene.py` | What a scene is: materials, triangles, camera, lights, and how to aim at a light |
 | `core/rays.py` | What a ray is, and what is known when it hits something |
@@ -67,7 +68,7 @@ There are two main folders, and the split is deliberate.
 
 The other folders are `scenes/` (scene files), `tests/` and `tools/` (a random scene generator).
 
-A good reading order is `ambient_occlusion.py`, then `path_tracer.py`, then `brdf.py`, then the numbered path tracers in order.
+A good reading order is `ambient_occlusion.py`, then `path_tracer.py`, then `brdf.py`, then the numbered path tracers in order. `rasterizer.py` stands on its own, and can come first or last.
 
 ## The algorithms
 
@@ -119,6 +120,40 @@ Things to try:
 - `path_tracer` in *Single ray*: most paths come back black. **Find light** skips to the next one that does not. Then choose `path_tracer_2_nee` and see how often it finds light.
 - `path_tracer_4_stratified`: four shadow rays, spread evenly over the light.
 - `07_turning_mirror.toml` with pixel 42: step to the end of a path, then press **Play**. The path follows the mirror, and light comes back only at the right angle.
+
+## Rasterization
+
+The **Rasterize** mode steps through `core/rasterizer.py`, the textbook z-buffer algorithm. A path tracer asks each pixel which surface it sees. A rasterizer asks each triangle which pixels it covers, and a depth buffer keeps the nearest surface.
+
+Start with `08_overlap.toml`. Each step has a name, shown at the top, and is meant to match one slide:
+
+| Step | What to say | In `core/rasterizer.py` |
+| --- | --- | --- |
+| Clear | Every pixel starts black and infinitely far away | `rasterize` |
+| Transform | Find the depth and height of each corner, as the camera sees it | `to_camera_space` |
+| Project | Divide height by depth to find where the corner lands in the image | `project` |
+| Cull | Drop the sides that face away | `faces_camera` |
+| Cover | A pixel is covered if its center lies between the two ends of a side | `covered_pixels` |
+| Depth | Find how far away the surface is at each covered pixel | `interpolate_depth` |
+| Test | Draw only where it is nearer than what is there | The `if` in `draw_triangle` |
+| Done | Every pixel shows the nearest surface | |
+
+The six steps from Transform to Test repeat for each triangle. The keys are the same as in the ray modes: left and right step, up and down select a pixel, and space plays. **Next triangle** skips the rest of the current one.
+
+While this mode is on, the image strip shows the color buffer, and the bars above it are the depth buffer. The Algorithm menu has no effect on them.
+
+Things to try:
+
+- **Draw** changes the order of the triangles. The final image stays the same, because of the depth buffer.
+- Turn **Depth test** off and draw *Near to far*: the furthest triangle ends up on top. *Far to near* gives the right image again. That is the painter's algorithm.
+- `09_crossing.toml` with **Depth test** off: the triangles cut through each other, so no order is right. With the depth test on, it works.
+
+Things to know before showing it to a class:
+
+- Everything has one dimension less than in a textbook. There, a solid object is made of flat triangles, and each covers an area of the image. Here, a solid object is a triangle made of flat sides, and each side covers a stretch of the row of pixels.
+- The lines from the camera only show which surface point belongs to which pixel. A rasterizer never searches along them, as a ray tracer does.
+- Depth is measured straight ahead, not along those lines.
+- There is no lighting, so each surface shows its plain color. Sides that reach behind the camera are cut off first (`clip`), which has no step of its own.
 
 ## Visualizations
 
@@ -234,7 +269,7 @@ To make a new random scene:
 .venv/bin/python -m unittest discover tests
 ```
 
-These compare the renderers with exact answers for simple scenes, and check that Russian roulette does not change the average.
+These compare the renderers with exact answers for simple scenes, compare the rasterizer with ray tracing in every scene, and check that Russian roulette does not change the average.
 
 ## Status
 

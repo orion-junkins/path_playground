@@ -137,6 +137,11 @@ class App:
                 self.select_pixel(pixel)
 
     def _show_image(self):
+        instead = self.mode.image()
+        if instead:
+            self._strip.show(*instead)
+            self._shown = None
+            return
         error = self.render.error if self.render else self._algorithm_error
         samples = self.render.samples if self.render else 0
         if (self.render, samples, error) == self._shown:
