@@ -1,4 +1,4 @@
-"""Boilerplate: write a scene of random, non-overlapping triangles.
+"""Write a scene of random, non-overlapping triangles.
 
     python tools/random_scene.py scenes/my_scene.toml --count 8 --seed 3
 """

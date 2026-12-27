@@ -1,10 +1,10 @@
-"""Boilerplate: draw a Scene into a square drawing area."""
+"""Draw a Scene into a square drawing area."""
 
 import dearpygui.dearpygui as dpg
 import numpy as np
 
-from pt2d.app import style
-from pt2d.core.scene import unit_vector
+from core.scene import unit_vector
+from engine.gui import style
 
 
 def draw_scene(parent, scene, side):

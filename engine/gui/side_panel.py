@@ -1,21 +1,29 @@
-"""Boilerplate: draw the panel next to the scene.
+"""Draw the panel next to the scene.
 
 Each section takes the y position it starts at and returns where it ended.
-The rendered image and the visualization slots are placeholders for now.
+The visualization slots are placeholders for now.
 """
 
 import dearpygui.dearpygui as dpg
 
-from pt2d.app import style
+from engine.color import light_to_screen
+from engine.gui import style
 
 STRIP_HEIGHT = 64
 ROW_HEIGHT = 28
 
 
 def draw_panel(parent, scene, width, height):
+    """Draw every section. The image starts black; show_image fills it in."""
     y = _draw_image(parent, scene.camera, 0, width)
     y = _draw_materials(parent, scene.objects, y + 28, width)
     _draw_slots(parent, y + 24, width, height)
+
+
+def show_image(image, note):
+    for i, color in enumerate(light_to_screen(image)):
+        dpg.configure_item(f"pixel_{i}", fill=style.rgb(color))
+    dpg.configure_item("image_note", text=note)
 
 
 def _heading(parent, text, note, y, width):
@@ -25,14 +33,13 @@ def _heading(parent, text, note, y, width):
 
 
 def _draw_image(parent, camera, y, width):
-    note = f"{camera.pixels} pixels. Placeholder: there is no renderer yet."
-    y = _heading(parent, "Rendered image", note, y, width)
+    y = _heading(parent, "Rendered image", "", y, width)
+    dpg.draw_text([0, y - 25], "", color=style.MUTED, size=13, tag="image_note", parent=parent)
     cell = width / camera.pixels
     for i in range(camera.pixels):
-        shade = (38, 43, 53) if i % 2 else (46, 52, 64)
         dpg.draw_rectangle(
             [i * cell, y], [(i + 1) * cell, y + STRIP_HEIGHT],
-            fill=shade, color=(0, 0, 0, 0), parent=parent,
+            fill=(0, 0, 0), color=(0, 0, 0, 0), tag=f"pixel_{i}", parent=parent,
         )
     dpg.draw_rectangle([0, y], [width, y + STRIP_HEIGHT], color=style.LINE, parent=parent)
     y += STRIP_HEIGHT + 6

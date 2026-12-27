@@ -1,4 +1,4 @@
-"""Boilerplate: colors, fonts and the window theme."""
+"""Colors, fonts and the window theme."""
 
 from pathlib import Path
 

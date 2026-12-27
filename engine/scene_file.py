@@ -1,7 +1,7 @@
-"""Boilerplate: read a .toml scene file into a Scene, with readable errors.
+"""Read a .toml scene file into a Scene, with readable errors.
 
 The file format is documented in the README. Anything a file leaves out takes
-the default written in pt2d/core/scene.py.
+the default written in core/scene.py.
 """
 
 import math
@@ -11,7 +11,7 @@ from pathlib import Path
 
 import numpy as np
 
-from pt2d.core.scene import AreaLight, Camera, Material, Scene, Triangle, unit_vector
+from core.scene import AreaLight, Camera, Material, Scene, Triangle, unit_vector
 
 
 class SceneError(Exception):
