@@ -1,0 +1,37 @@
+name = "Mirrors"
+description = "Five highly specular triangles."
+
+[[objects]]
+position = [0.85, 0.22]
+size = 0.096
+rotation = 89
+color = [0.65, 0.51, 0.86]
+specularity = 0.88
+
+[[objects]]
+position = [0.41, 0.31]
+size = 0.129
+rotation = 110
+color = [0.95, 0.71, 0.33]
+specularity = 0.94
+
+[[objects]]
+position = [0.47, 0.78]
+size = 0.088
+rotation = 93
+color = [0.84, 0.84, 0.8]
+specularity = 0.94
+
+[[objects]]
+position = [0.67, 0.37]
+size = 0.084
+rotation = 56
+color = [0.9, 0.42, 0.36]
+specularity = 0.89
+
+[[objects]]
+position = [0.68, 0.70]
+size = 0.115
+rotation = 45
+color = [0.42, 0.72, 0.55]
+specularity = 0.98

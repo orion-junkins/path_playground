@@ -1,0 +1,23 @@
+name = "Trio"
+description = "Three large triangles with different colors."
+
+[[objects]]
+position = [0.41, 0.39]
+size = 0.124
+rotation = 52
+color = [0.84, 0.84, 0.8]
+specularity = 0.25
+
+[[objects]]
+position = [0.73, 0.59]
+size = 0.165
+rotation = 36
+color = [0.65, 0.51, 0.86]
+specularity = 0.26
+
+[[objects]]
+position = [0.42, 0.70]
+size = 0.138
+rotation = 20
+color = [0.42, 0.72, 0.55]
+specularity = 0.14

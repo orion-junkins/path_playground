@@ -1,0 +1,114 @@
+name = "Crowded"
+description = "Many small triangles that block each other and the light."
+
+[[objects]]
+position = [0.75, 0.66]
+size = 0.066
+rotation = 91
+color = [0.36, 0.6, 0.87]
+specularity = 0.45
+
+[[objects]]
+position = [0.58, 0.79]
+size = 0.036
+rotation = 0
+color = [0.89, 0.57, 0.71]
+specularity = 0.18
+
+[[objects]]
+position = [0.84, 0.19]
+size = 0.067
+rotation = 35
+color = [0.65, 0.51, 0.86]
+specularity = 0.43
+
+[[objects]]
+position = [0.45, 0.49]
+size = 0.058
+rotation = 110
+color = [0.9, 0.42, 0.36]
+specularity = 0.06
+
+[[objects]]
+position = [0.31, 0.26]
+size = 0.064
+rotation = 106
+color = [0.42, 0.72, 0.55]
+specularity = 0.27
+
+[[objects]]
+position = [0.38, 0.11]
+size = 0.066
+rotation = 4
+color = [0.84, 0.84, 0.8]
+specularity = 0.27
+
+[[objects]]
+position = [0.89, 0.60]
+size = 0.045
+rotation = 38
+color = [0.95, 0.71, 0.33]
+specularity = 0.05
+
+[[objects]]
+position = [0.72, 0.33]
+size = 0.035
+rotation = 69
+color = [0.36, 0.6, 0.87]
+specularity = 0.26
+
+[[objects]]
+position = [0.81, 0.44]
+size = 0.050
+rotation = 74
+color = [0.89, 0.57, 0.71]
+specularity = 0.15
+
+[[objects]]
+position = [0.59, 0.60]
+size = 0.051
+rotation = 45
+color = [0.65, 0.51, 0.86]
+specularity = 0.41
+
+[[objects]]
+position = [0.34, 0.76]
+size = 0.078
+rotation = 53
+color = [0.9, 0.42, 0.36]
+specularity = 0.20
+
+[[objects]]
+position = [0.49, 0.33]
+size = 0.062
+rotation = 72
+color = [0.42, 0.72, 0.55]
+specularity = 0.32
+
+[[objects]]
+position = [0.92, 0.48]
+size = 0.037
+rotation = 47
+color = [0.84, 0.84, 0.8]
+specularity = 0.23
+
+[[objects]]
+position = [0.82, 0.78]
+size = 0.043
+rotation = 20
+color = [0.95, 0.71, 0.33]
+specularity = 0.30
+
+[[objects]]
+position = [0.68, 0.14]
+size = 0.069
+rotation = 72
+color = [0.36, 0.6, 0.87]
+specularity = 0.24
+
+[[objects]]
+position = [0.31, 0.43]
+size = 0.045
+rotation = 25
+color = [0.89, 0.57, 0.71]
+specularity = 0.48

@@ -1,0 +1,51 @@
+name = "Scattered"
+description = "Seven triangles, from matte to shiny."
+
+[[objects]]
+position = [0.64, 0.73]
+size = 0.086
+rotation = 63
+color = [0.36, 0.6, 0.87]
+specularity = 0.00
+
+[[objects]]
+position = [0.61, 0.51]
+size = 0.087
+rotation = 10
+color = [0.42, 0.72, 0.55]
+specularity = 0.41
+
+[[objects]]
+position = [0.40, 0.34]
+size = 0.113
+rotation = 35
+color = [0.84, 0.84, 0.8]
+specularity = 0.37
+
+[[objects]]
+position = [0.80, 0.59]
+size = 0.057
+rotation = 70
+color = [0.95, 0.71, 0.33]
+specularity = 0.90
+
+[[objects]]
+position = [0.91, 0.79]
+size = 0.053
+rotation = 107
+color = [0.89, 0.57, 0.71]
+specularity = 0.07
+
+[[objects]]
+position = [0.67, 0.24]
+size = 0.102
+rotation = 32
+color = [0.9, 0.42, 0.36]
+specularity = 0.28
+
+[[objects]]
+position = [0.45, 0.13]
+size = 0.065
+rotation = 29
+color = [0.65, 0.51, 0.86]
+specularity = 0.46

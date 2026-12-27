@@ -1,0 +1,7 @@
+name = "Single triangle"
+description = "The smallest useful scene. The camera, the light and the triangle's color are all defaults."
+
+[[objects]]
+position = [0.58, 0.45]
+size = 0.17
+rotation = 25
