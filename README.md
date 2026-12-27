@@ -44,6 +44,7 @@ You can also choose what to open:
 - **Sample all over each pixel** averages everything a pixel covers, which softens edges. Turn it off to send every ray through the exact center of its pixel.
 - **Rendered image** is the row of pixels the camera sees, drawn as a strip. Its left end is the top of the camera's view. It starts noisy and sharpens as samples add up. Click on it to select a pixel.
 - **The two boxes below** each show a panel that you choose from their menus. *Materials* lists the color and specularity of each triangle.
+- **Play** and the slider beside it appear when the scene moves. The space bar also plays and pauses. Each moment keeps its own image, so the picture sharpens as the motion repeats.
 - **Reload** reads the scene and algorithm files again, so you can edit either one and see the result without restarting. If an algorithm has a mistake, the error and its line number appear above the image.
 
 ## How the code is organized
@@ -143,6 +144,19 @@ A file with no `[[lights]]` gets that one default light. For a triangle that isn
 [[objects]]
 vertices = [[0.4, 0.2], [0.8, 0.3], [0.5, 0.6]]
 ```
+
+To make an object move, give it an `end` with the settings that change. It goes from its start to its end and back again. Any setting of an object can change, including its color and specularity:
+
+```toml
+duration = 4                  # seconds from start to end
+
+[[objects]]
+position = [0.7, 0.2]
+rotation = 0
+end = { position = [0.7, 0.8], rotation = 90 }
+```
+
+`06_moving.toml` and `07_turning_mirror.toml` are examples.
 
 To make a new random scene:
 

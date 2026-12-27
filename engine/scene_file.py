@@ -2,6 +2,9 @@
 
 The file format is documented in the README. Anything a file leaves out takes
 the default written in core/scene.py.
+
+An object can also have an `end`: the settings it changes to over time. A scene
+that moves becomes a list of Scenes, one for each frame.
 """
 
 import math
@@ -18,7 +21,29 @@ class SceneError(Exception):
     """A scene file could not be understood. The message is meant for the user."""
 
 
+FRAMES_PER_SECOND = 15
+DURATION = 4.0  # seconds, for a moving scene that does not say
+
+# What an object starts from when its `end` changes a setting it did not give.
+_OBJECT_START = {
+    "position": [0.5, 0.5],
+    "size": 0.1,
+    "rotation": 0.0,
+    "color": list(Material().color),
+    "specularity": Material().specularity,
+}
+
+
 def load_scene(path):
+    """The scene in a file. If it moves, this is how it starts."""
+    return load_frames(path)[0][0]
+
+
+def load_frames(path):
+    """Returns (scenes, duration): one Scene per frame, and the seconds they take.
+
+    A scene that does not move has a single frame.
+    """
     path = Path(path)
     try:
         data = tomllib.loads(path.read_text(encoding="utf-8"))
@@ -28,21 +53,56 @@ def load_scene(path):
         raise SceneError(f"{path.name} is not valid TOML: {error}") from error
 
     try:
-        _check_keys(data, {"name", "description", "camera", "objects", "lights"}, "scene")
-        scene = Scene(
-            name=str(data.get("name", path.stem)),
-            description=str(data.get("description", "")),
-            camera=_read_camera(_table(data.get("camera", {}), "camera")),
-            objects=[_read_triangle(t, w) for t, w in _tables(data, "objects")],
+        _check_keys(
+            data, {"name", "description", "duration", "camera", "objects", "lights"}, "scene"
         )
-        if "lights" in data:
-            scene.lights = [_read_light(t, w) for t, w in _tables(data, "lights")]
-        return scene
+        duration = _number(data.get("duration", DURATION), "duration")
+        if not 0 < duration <= 60:
+            raise SceneError("duration must be above 0 and at most 60 seconds")
+        moves = any("end" in table for table, _ in _tables(data, "objects"))
+        count = max(2, round(duration * FRAMES_PER_SECOND) + 1) if moves else 1
+        times = [i / (count - 1) for i in range(count)] if moves else [0.0]
+        return [_read_scene(data, path.stem, time) for time in times], duration
     except SceneError as error:
         raise SceneError(f"{path.name}: {error}") from error
 
 
 # ---- one reader per kind of thing -------------------------------------------
+
+
+def _read_scene(data, file_name, time):
+    """The scene at a time from 0, the start, to 1, the end."""
+    scene = Scene(
+        name=str(data.get("name", file_name)),
+        description=str(data.get("description", "")),
+        camera=_read_camera(_table(data.get("camera", {}), "camera")),
+        objects=[_read_triangle(_moved(t, time, w), w) for t, w in _tables(data, "objects")],
+    )
+    if "lights" in data:
+        scene.lights = [_read_light(t, w) for t, w in _tables(data, "lights")]
+    return scene
+
+
+def _moved(table, time, where):
+    """An object's settings at a time, part of the way from its start to its end."""
+    if "end" not in table:
+        return table
+    end = _table(table["end"], f"{where}: end")
+    start = {key: value for key, value in table.items() if key != "end"}
+    for key in end:
+        if key not in start and key not in _OBJECT_START:
+            raise SceneError(f"{where}: end changes '{key}', which the object does not have")
+    # Reading both ends first gives a clear error if either one is wrong.
+    _read_triangle(start, where)
+    _read_triangle({**start, **end}, f"{where}: end")
+
+    def between(a, b):
+        if isinstance(a, list):
+            return [between(x, y) for x, y in zip(a, b)]
+        return (1 - time) * a + time * b
+
+    changed = {k: between(start.get(k, _OBJECT_START.get(k)), v) for k, v in end.items()}
+    return {**start, **changed}
 
 
 def _read_camera(table):

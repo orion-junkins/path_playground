@@ -23,6 +23,10 @@ To add a mode, add a file with a class named Mode:
 Callbacks of buttons run on another thread. Wrap what they do in
 `self.app.later(function)`, which runs it on the main thread. Start again from
 the beginning in `reset`, which runs when the scene, algorithm or pixel changes.
+When a moving scene goes to another frame, `moved` runs instead. It calls `reset`
+unless you give it something else to do.
+
+The space bar plays and pauses a moving scene, unless the mode uses it.
 """
 
 from engine.gui.plugins import find
@@ -37,6 +41,9 @@ class BaseMode:
 
     def reset(self):
         pass
+
+    def moved(self):
+        self.reset()
 
     def build_toolbar(self, parent, width):
         pass

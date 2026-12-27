@@ -16,7 +16,7 @@ Groundwork comes first, because the visualizations are built on it. After that, 
 | 1 | Pixel count set by the scene file | Already in place: `pixels` under `[camera]` | Done |
 | 2 | Groundwork: pluggable panels and modes, recorded paths | Every visualization below needs it | Done |
 | 3 | Subpixel sampling toggle: pixel center, or anywhere in the pixel | Small, and shows where soft edges come from | Done |
-| 4 | Animated objects with play and pause, and two example scenes: a triangle moving up and down, and a rotating mirror | The quickest way to show how the scene and the 1D image relate | Next |
+| 4 | Animated objects with play and pause, and two example scenes: a triangle moving up and down, and a rotating mirror | The quickest way to show how the scene and the 1D image relate | Done |
 | 5 | Better path tracers: next event estimation, then other classical variance reduction | The core of the course. Every file keeps the same structure, so the key difference stands out | In progress |
 | 6 | Single ray mode: step through one path with the arrow keys, for a pixel you choose, showing the BRDF distribution at each hit | The centerpiece of the talk | Planned |
 | 7 | BRDF visualizations | Open ended. Shares the drawing of distributions with 6 | Planned |
