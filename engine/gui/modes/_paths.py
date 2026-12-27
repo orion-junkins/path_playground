@@ -142,6 +142,18 @@ class PathMode(BaseMode):
         self.playing = False
         self._load()
 
+    def moved(self):
+        """Trace the same paths, with the same random numbers, through the moved scene."""
+        index, began, playing = self.index, self._began, self.playing
+        at_end = index >= 0 and index == len(self.groups) - 1
+        self._load()
+        last = len(self.groups) - 1
+        self._go(last if at_end else min(index, last), animate=False)
+        if self.index == index:
+            self._began = began
+        self.playing = playing and bool(self.groups)
+        self._show_words()
+
     def buttons(self):
         """More buttons for the toolbar, as {label: function}."""
         return {}
@@ -226,7 +238,7 @@ class PathMode(BaseMode):
         with dpg.group(horizontal=True, horizontal_spacing=8, parent=parent):
             button("Back", lambda: self.key("left"))
             button("Next", lambda: self.key("right"))
-            self._play = button("Play", self.play_or_pause, width=70)
+            self._play = button("Play rays", self.play_or_pause, width=96)
             button(self.new_label, self.new_paths)
             for label, action in self.buttons().items():
                 button(label, action)
@@ -242,7 +254,7 @@ class PathMode(BaseMode):
         dpg.set_value(self._caption, sentence)
         dpg.configure_item(self._caption, color=style.ERROR if self.error else style.TEXT)
         dpg.set_value(self._details, details)
-        dpg.configure_item(self._play, label="Pause" if self.playing else "Play")
+        dpg.configure_item(self._play, label="Pause rays" if self.playing else "Play rays")
 
 
 class PathArtist:

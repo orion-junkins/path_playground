@@ -15,11 +15,17 @@ class Mode(PathMode):
 
     def reset(self):
         # Selecting another pixel only changes which path stands out.
-        app = self.app
-        showing = app.scene, app.algorithm_path, app.subpixel
+        showing = self._shown_now()
         if self._showing is None or any(a is not b for a, b in zip(showing, self._showing)):
             self._showing = showing
             super().reset()
+
+    def moved(self):
+        self._showing = self._shown_now()
+        super().moved()
+
+    def _shown_now(self):
+        return self.app.scene, self.app.algorithm_path, self.app.subpixel
 
     def record(self):
         return record_paths(self.app, range(self.app.scene.camera.pixels), self.seed)
