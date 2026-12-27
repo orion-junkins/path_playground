@@ -40,12 +40,6 @@ class Mode(PathMode):
         self._show_words()
         self._dark = False
 
-    def key(self, name):
-        if name in ("up", "down"):
-            self.app.select_pixel(self.app.pixel + (1 if name == "down" else -1))
-            return True
-        return super().key(name)
-
     def draw(self, canvas, screen, side):
         self._draw_pixel(canvas, screen)
         for stages in self.paths:
@@ -72,19 +66,19 @@ class Mode(PathMode):
         what = ("It leaves the scene." if stage.hit is None else
                 "It reaches the light!" if stage.hit.material is None else "It hits a surface.")
         start = "A ray leaves the camera." if stage.step.kind == "camera" else "Follow that direction."
-        return f"{start} {what}", _carried(stage.step.throughput)
+        return f"{start} {what if self.arrived else ''}", _carried(stage.step.throughput)
 
     def _say_shadow(self, stage):
         rays = self.groups[self.index]
         if len(rays) > 1:
             return (f"{len(rays)} shadow rays aim at the light. "
-                    f"{sum(sees_light(s) for s in rays)} of them reach it.",
+                    + (f"{sum(sees_light(s) for s in rays)} of them reach it." if self.arrived else ""),
                     "The path itself does not go this way.")
         facing = np.dot(stage.step.ray.direction, self._normal(stage)) > 0
         answer = ("Yes." if sees_light(stage) else "No, it faces away." if not facing else
                   "No, the light faces away." if stage.hit is None or stage.hit.material is None else
                   "No, something is in the way.")
-        return (f"Can this point see the light? {answer}",
+        return (f"Can this point see the light? {answer if self.arrived else ''}",
                 "This is a shadow ray. The path itself does not go this way.")
 
     def _normal(self, stage):
@@ -100,7 +94,7 @@ class Mode(PathMode):
 
     def _say_sample(self, stage):
         sentence = "Pick one direction at random."
-        if 0 < mirror_chance(stage.step) < 1:
+        if self.arrived and 0 < mirror_chance(stage.step) < 1:
             sentence += " This time: " + ("the mirror." if took_mirror(stage.step) else "diffuse.")
         weight = stage.step.weight
         return sentence, "" if weight is None else f"The surface reflects {_numbers(weight)} (red, green, blue)."

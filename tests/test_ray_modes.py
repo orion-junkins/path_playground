@@ -6,6 +6,7 @@
 import sys
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
 
 ROOT = Path(__file__).parents[1]
 sys.path.insert(0, str(ROOT))
@@ -13,7 +14,7 @@ sys.path.insert(0, str(ROOT))
 import numpy as np
 
 from core.brdf import reflect
-from engine.gui.modes._paths import line_up, stages_of
+from engine.gui.modes._paths import line_up, record_paths, stages_of
 from engine.record import record_path
 from engine.render import algorithm_files
 from engine.scene_file import load_scene
@@ -58,6 +59,15 @@ class Timeline(unittest.TestCase):
             last = [s for s in path.steps if hasattr(s, "weight")][-1]
             mirror = np.allclose(last.direction, reflect(last.incoming, last.normal))
             self.assertEqual(path.counted, mirror)
+
+    def test_pixels_make_their_own_random_choices(self):
+        algorithm = ROOT / "core" / "algorithms" / "path_tracer.py"
+        app = SimpleNamespace(scene=SCENE, algorithm_path=algorithm, subpixel=True)
+        paths = record_paths(app, range(SCENE.camera.pixels), 0)
+        height = lambda p: SCENE.camera.ray(p.pixel, 0).direction @ p.steps[0].ray.direction
+        self.assertGreater(len({round(height(p), 7) for p in paths}), 10)
+        again = record_paths(app, [35], 0)[0]
+        np.testing.assert_array_equal(again.steps[0].ray.direction, paths[35].steps[0].ray.direction)
 
     def test_rays_join_up(self):
         for algorithm in ALGORITHMS:

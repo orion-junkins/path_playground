@@ -23,6 +23,7 @@ import numpy as np
 from core.brdf import diffuse_pdf, reflect
 from core.scene import Material
 from engine.color import light_to_screen
+from engine.directions import from_angle, to_angle
 from engine.gui import style
 from engine.gui.modes import BaseMode
 from engine.record import Sampled, record_path
@@ -151,6 +152,10 @@ class PathMode(BaseMode):
         """Return what is happening now, as (sentence, smaller details)."""
         raise NotImplementedError
 
+    def pace(self):
+        """How much time the current stage takes, compared to normal."""
+        return 1.0
+
     # ---- playing -------------------------------------------------------------
 
     def reset(self):
@@ -191,8 +196,15 @@ class PathMode(BaseMode):
         self._moving = True
         self._show_words()
 
+    @property
+    def arrived(self):
+        """True once the current stage has finished moving."""
+        return time.monotonic() - self._began >= self._seconds()
+
     def _seconds(self):
-        return max((s.seconds for s in self.groups[self.index]), default=0) if self.index >= 0 else 0
+        if self.index < 0:
+            return 0
+        return self.pace() * max(stage.seconds for stage in self.groups[self.index])
 
     def forward(self):
         if self.index + 1 < len(self.groups):
@@ -219,6 +231,9 @@ class PathMode(BaseMode):
         self._show_words()
 
     def key(self, name):
+        if name in ("up", "down"):  # pixel 0 is at the top of the view
+            self.app.select_pixel(self.app.pixel + (1 if name == "down" else -1))
+            return True
         action = {"right": self.forward, "left": self.back, "space": self.play_or_pause}.get(name)
         if action is None:
             return False
@@ -234,16 +249,18 @@ class PathMode(BaseMode):
         if self._moving:
             self._moving = since < self._seconds()
             self.app.redraw()
+            if not self._moving:
+                self._show_words()  # what the ray found is told once it gets there
         elif self.playing:
             last = self.index == len(self.groups) - 1
-            if since > self._seconds() + (LAST_PAUSE if last else PAUSE):
+            if since > self._seconds() + (LAST_PAUSE if last else PAUSE * self.pace()):
                 self.forward()
 
     def progress(self, stage):
         """How much of a stage to show, from 0 to 1."""
         if stage.slot != self.index:
             return float(stage.slot < self.index)
-        return float(np.clip((time.monotonic() - self._began) / stage.seconds, 0, 1))
+        return float(np.clip((time.monotonic() - self._began) / (self.pace() * stage.seconds), 0, 1))
 
     # ---- toolbar -------------------------------------------------------------
 
@@ -328,14 +345,12 @@ class PathArtist:
         self._line(step.point, step.point + 1.15 * self.size * t * step.normal, (1, 1, 1), 1, 0.25 * fade)
         accent = tuple(c / 255 for c in style.ACCENT)
         if mirror < 1:
-            across = np.array([-step.normal[1], step.normal[0]])
-            ways = [np.cos(a) * step.normal + np.sin(a) * across
-                    for a in np.linspace(-np.pi / 2, np.pi / 2, 37)]
+            ways = [from_angle(angle, step.normal) for angle in range(-90, 91, 5)]
             outline = [step.point + self.size * t * diffuse_chance(step, way) / 0.5 * way for way in ways]
             points = [self.screen(p) for p in [step.point, *outline, step.point]]
             dpg.draw_polygon(
                 points, fill=style.rgb(accent, 0.25 * fade * self.alpha),
-                color=style.rgb(accent, 0.9 * fade * self.alpha),
+                color=style.rgb((1, 1, 1), 0.8 * fade * self.alpha),
                 thickness=max(1, self.thickness * 0.5), parent=self.canvas,
             )
         if mirror > 0:
@@ -344,11 +359,9 @@ class PathArtist:
 
     def _pick(self, step, t):
         """A needle swings over the surface and settles on the direction."""
-        across = np.array([-step.normal[1], step.normal[0]])
-        target = np.arctan2(step.direction @ across, step.direction @ step.normal)
-        swing = 1.3 * (1 - t) ** 1.5 * np.sin(16 * (1 - t))
-        angle = np.clip(target + swing, -1.5, 1.5) if t < 1 else target
-        way = np.cos(angle) * step.normal + np.sin(angle) * across
+        target = to_angle(step.direction, step.normal)
+        swing = 75 * (1 - t) ** 1.5 * np.sin(16 * (1 - t))
+        way = from_angle(np.clip(target + swing, -90, 90), step.normal)
         tip = step.point + 1.25 * self.size * way
         self._line(step.point, tip, (1, 1, 1), self.thickness * 0.9)
         side = np.array([-way[1], way[0]])
@@ -395,7 +408,9 @@ class PathArtist:
 
 
 def record_paths(app, pixels, seed):
-    return [record_path(app.algorithm_path, app.scene, p, seed, app.subpixel) for p in pixels]
+    """One path for each pixel. A pixel gets the same path in both ray modes."""
+    # The pixel is part of the seed. Otherwise all paths would make the same choices.
+    return [record_path(app.algorithm_path, app.scene, p, [seed, p], app.subpixel) for p in pixels]
 
 
 def _tint(light):

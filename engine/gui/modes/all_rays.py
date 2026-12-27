@@ -40,6 +40,13 @@ class Mode(PathMode):
             PathArtist(canvas, screen, 0.09, 3).path(
                 self.paths[self.app.pixel], self.progress, self.index)
 
+    def _going(self):
+        """How many paths take part in the current stage."""
+        return sum(any(s.slot == self.index for s in stages) for stages in self.paths)
+
+    def pace(self):
+        return 0.4 if self._going() <= 3 else 1.0  # hurry through the last few stragglers
+
     def _finished(self, stages):
         """True once the timeline has moved past the last ray or direction of a path."""
         return stages[-2].slot < self.index
@@ -48,10 +55,10 @@ class Mode(PathMode):
         pixels = len(self.paths)
         if self.index < 0:
             return ("Press the right arrow key to send one ray from every pixel.",
-                    "Space plays. Click on the image to choose the path that stands out.")
+                    "Space plays. Up and down choose the path that stands out.")
         group = self.groups[self.index]
         stage, count = group[0], len(group)
-        going = len({id(path) for path in self.paths if any(s.slot == self.index for s in path)})
+        going = self._going()
         if stage.kind == "trace" and stage.bounce == 0:
             hits = sum(s.hit is not None for s in group)
             return f"A ray leaves every pixel. {hits} of {pixels} hit something.", ""
