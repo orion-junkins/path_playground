@@ -106,11 +106,13 @@ def direct_light(scene, ray, hit, count=360):
     seen = look_around(scene, hit, angles)
     arriving = np.array([0.0 if other is None else other.emission.mean() for other in seen])
     material = hit.material
-    brightness = material.albedo.mean()
-    share = (1 - material.specularity) * brightness / 2 * np.cos(np.radians(angles))
+    share = np.array([
+        core.brdf.reflected_fraction(material, from_angle(angle, hit.normal), hit.normal).mean()
+        for angle in angles
+    ])
 
     bounced = core.brdf.reflect(ray.direction, hit.normal)
     other = scene.intersect(Ray(hit.point, bounced))
     mirror = (to_angle(bounced, hit.normal), 0.0 if other is None else other.emission.mean(),
-              material.specularity * brightness)
+              material.specularity * material.albedo.mean())
     return angles, arriving, share, mirror
